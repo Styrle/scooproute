@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm install",
+  "buildCommand": "turbo run build --filter=web",
+  "outputDirectory": "apps/web/.next",
+  "crons": [
+    {
+      "path": "/api/cron/aggregate-demand",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "*/2 * * * *"
+    }
+  ]
+}

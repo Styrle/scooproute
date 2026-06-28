@@ -1,0 +1,38 @@
+{
+  "name": "scooproute",
+  "private": true,
+  "version": "0.0.0",
+  "description": "ScoopRoute — on-demand, two-sided ice cream marketplace (Next.js monorepo).",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,js,cjs,md,json,css}\"",
+    "db:generate": "npm run db:generate -w @scooproute/db",
+    "db:migrate": "npm run db:migrate -w @scooproute/db",
+    "db:seed": "npm run db:seed -w @scooproute/db",
+    "db:aggregate": "npm run db:aggregate -w @scooproute/db",
+    "db:cleanup": "npm run db:cleanup -w @scooproute/db",
+    "db:studio": "npm run db:studio -w @scooproute/db"
+  },
+  "devDependencies": {
+    "drizzle-orm": "^0.45.2",
+    "prettier": "^3.3.3",
+    "prettier-plugin-tailwindcss": "^0.6.5",
+    "turbo": "^2.0.9",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "packageManager": "npm@10.9.7",
+  "main": "index.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

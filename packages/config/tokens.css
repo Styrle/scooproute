@@ -1,0 +1,27 @@
+/**
+ * Raw CSS custom properties mirroring the Sundae Modernism palette.
+ * Tailwind utilities cover most needs; use these vars for hand-written CSS
+ * (e.g. gradients, the "sprinkle" texture) where a utility class won't reach.
+ */
+:root {
+  --color-surface: #fff8f5;
+  --color-surface-container: #ffeadc;
+  --color-on-surface: #28180b;
+  --color-on-surface-variant: #554245;
+  --color-outline: #887175;
+  --color-outline-variant: #dbc0c4;
+  --color-primary: #a03b56;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #ff85a1;
+  --color-secondary: #0d6b57;
+  --color-secondary-container: #a1f2d9;
+  --color-error: #ba1a1a;
+  --color-background: #fff8f5;
+
+  /* Brand-flavour aliases */
+  --color-strawberry: #a03b56;
+  --color-mint: #0d6b57;
+  --color-vanilla: #fff8f5;
+  --color-choc: #28180b;
+  --color-cherry: #ba1a1a;
+}

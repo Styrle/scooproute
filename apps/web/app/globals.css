@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Strawberry caret + selection, per DESIGN.md inputs. */
+  ::selection {
+    background-color: #a03b56;
+    color: #ffffff;
+  }
+
+  body {
+    caret-color: #a03b56;
+  }
+}
+
+@layer utilities {
+  /* "Sprinkle" texture — low-opacity mint/pink pills for the most recessed layers. */
+  .bg-sprinkle {
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(160, 59, 86, 0.06) 2px, transparent 0),
+      radial-gradient(circle at 11px 9px, rgba(13, 107, 87, 0.06) 2px, transparent 0);
+    background-size: 22px 22px;
+  }
+}
