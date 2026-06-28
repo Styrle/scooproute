@@ -174,3 +174,35 @@ The full transaction loop is in. Earlier in Phase 4: payment model decided (in-a
 **Phases 0–4 are now all complete (t01–t49) — the MVP is feature-complete.** Phase 5 (t50–t58: smart routing, predictive demand, analytics, launch hardening) is the remaining post-MVP stretch.
 
 New SQL (sales rollup, refund/cancel transitions, review insert + CHECK, rating average, review-aware receipts) was verified against a live Postgres + PostGIS instance; that test caught and fixed a Date-binding issue in the sales date filter (bind ISO strings, cast to `timestamptz` in SQL).
+
+## Phase 5 begins — PWA + load/perf suite (t55 / t56)
+
+Phase 5 is post-MVP hardening. First two tasks:
+
+- **t55 — PWA + install.** A web manifest (`app/manifest.ts` → `/manifest.webmanifest`, standalone display, `start_url: /map`, Sundae-Modernism theme colours) and brand icon set (192/512 + maskable + apple-touch + favicon, generated on-palette). The existing **single** service worker (`public/sw.js`) — previously push-only — now also runs the **offline shell**: precaches an `/offline` fallback page and core assets, serves navigations network-first with a cached/offline fallback, cache-first for hashed `/_next/static`, and stale-while-revalidate for other same-origin GETs, while never touching cross-origin (map tiles, Ably) or `/api/*`. The SW is registered on app load (`components/pwa/ServiceWorkerRegister.tsx`, production-only) so offline + install work without push opt-in; `PushOptIn` reuses the same registration. An `InstallPrompt` captures `beforeinstallprompt` for an unobtrusive “Add to home screen” banner. Both are mounted app-wide in `providers.tsx`.
+
+- **t56 — performance + load testing.** A **standalone** [k6](https://k6.io) suite in a top-level `load/` directory that sits **outside the npm workspaces**, so it never enters the app's `typecheck`/`lint`/`build` and never deploys. It’s the first of the project’s separated test harnesses — things meant to run *later* in the pipeline live here, not in the app. Scenarios: `smoke` (public reachability), `demand-pins` (the customer write path — `POST /api/requests` → `GET /api/vans` under concurrency), `vendor-demand` (the SSR demand-read/clustering path), and `realtime-token` (the Ably token connection-storm hotspot). All config is env-driven (`TARGET_URL`, `CUSTOMER_COOKIE`/`VENDOR_COOKIE`, ramp + VU overrides); thresholds make k6 exit non-zero on breach for CI gating. A separate `.github/workflows/load-test.yml` (manual `workflow_dispatch` + nightly schedule, never blocking PRs) installs k6 and runs against a deployed target. See `load/README.md`.
+
+Remaining Phase 5: t50 (smart-route optimiser), t51 (predictive demand), t52 (shift planning), t53 (vendor analytics), t54 (gamified shift goals), t57 (observability + alerts), t58 (beta → GA launch).
+
+## Public marketing front-end — landing, login, pricing, sign-up
+
+Implements the Stitch designs for the public-facing pages (these are front-end work, not numbered t-tasks):
+
+- **`/` landing** — rebuilt as a marketing home with shared `MarketingNav` + `MarketingFooter`, a hero, a `#features` section, the two role CTAs, and a `#contact` section (so the nav's Home/Features/Contact links all resolve).
+- **`/login`** — the split-layout sign-in from the mockup (brand hero panel + “Welcome back” form). Wired to the project's **real** Auth.js providers — Google OAuth, passwordless email magic link, and dev-login. There's no password provider yet, so the form is passwordless rather than shipping a dead password field.
+- **`/pricing`** — the three-tier pricing page (Sno-Cone £0 / Classic Scoop £29 / Sprinkle Elite £99), “no hidden toppings” section, and an FAQ accordion. Tier copy + figures live in `apps/web/lib/pricing.ts` as a single swap point that drives the page (and any future Stripe products).
+- **`/signup`** — the multi-step “Who are you?” wizard (Role → Details → Done) with the melting-scoop stepper. The details step is a front-end prototype (no credentials/registration backend yet); the success step enters the app via dev-login as the chosen role in dev, or points at `/login` in production.
+
+All four reuse the existing Sundae Modernism Tailwind tokens and UI kit (no Material Symbols / CDN Tailwind from the raw exports). Verified: typecheck, lint, and a font-stubbed build all clean (`/pricing` prerenders static; `/login` and `/signup` are dynamic).
+
+## Claude Code prompts (testing + audit)
+
+`prompts/claude-code/` holds ready-to-paste **Claude Code** prompts for running
+testing and a full health check from inside the repo. They follow the
+separated-test rule (suites live outside the workspaces, like `load/`): `01`
+Vitest unit tests, `02` DB/API integration tests against live PostGIS, `03`
+Playwright E2E of the critical flows, and `04` a **full-flow audit** that sweeps
+the whole app for anything broken/inconsistent and writes `AUDIT.md`. Each prompt
+reads `prompts/claude-code/CONTEXT.md` first (shared stack/verification/PostGIS
+primer) so a fresh session stays consistent. See `prompts/claude-code/README.md`.

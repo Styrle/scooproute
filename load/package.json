@@ -1,0 +1,13 @@
+{
+  "name": "scooproute-load",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Standalone k6 load + performance suite for ScoopRoute. NOT part of the app build — run on demand or in CI against a deployed target.",
+  "scripts": {
+    "smoke": "k6 run scenarios/smoke.js",
+    "load:demand": "k6 run scenarios/demand-pins.js",
+    "load:vendor": "k6 run scenarios/vendor-demand.js",
+    "load:realtime": "k6 run scenarios/realtime-token.js",
+    "load:all": "k6 run scenarios/smoke.js && k6 run scenarios/demand-pins.js && k6 run scenarios/vendor-demand.js && k6 run scenarios/realtime-token.js"
+  }
+}

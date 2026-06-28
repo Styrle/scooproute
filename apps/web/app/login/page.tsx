@@ -1,8 +1,17 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth, signIn } from '@/auth';
 import { homeForRole } from '@/lib/roles';
-import { Button, Card, CardTitle, CardDescription, Input } from '@scooproute/ui';
+import { Button, Input } from '@scooproute/ui';
 
+export const metadata = { title: 'Login · ScoopRoute' };
+
+/**
+ * d11 split-layout sign-in. Faithful to the mockup (brand hero panel + "Welcome
+ * Back" form), wired to the project's real Auth.js providers: Google OAuth, a
+ * passwordless email magic link, and dev-login. There's no password provider
+ * yet, so the form is passwordless rather than shipping a dead password field.
+ */
 export default async function LoginPage() {
   const session = await auth();
   if (session?.user) redirect(homeForRole(session.user.role));
@@ -12,83 +21,141 @@ export default async function LoginPage() {
   const devEnabled = process.env.NODE_ENV !== 'production';
 
   return (
-    <main className="bg-sprinkle mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-md px-margin-mobile py-lg">
-      <header className="text-center">
-        <p className="text-label-md uppercase tracking-wide text-primary">ScoopRoute</p>
-        <h1 className="mt-1 font-heading text-headline-lg text-on-background">Sign in</h1>
-      </header>
-
-      {googleEnabled && (
-        <form
-          action={async () => {
-            'use server';
-            await signIn('google', { redirectTo: '/' });
-          }}
-        >
-          <Button type="submit" variant="outline" fullWidth size="lg">
-            Continue with Google
-          </Button>
-        </form>
-      )}
-
-      {emailEnabled && (
-        <Card elevation="flat">
-          <CardTitle>Email me a link</CardTitle>
-          <CardDescription className="mb-sm">We&apos;ll send a one-time sign-in link.</CardDescription>
-          <form
-            action={async (formData: FormData) => {
-              'use server';
-              await signIn('resend', { email: String(formData.get('email')), redirectTo: '/' });
-            }}
-            className="flex flex-col gap-sm"
-          >
-            <Input name="email" type="email" required placeholder="you@example.com" aria-label="Email" />
-            <Button type="submit" fullWidth>
-              Send link
-            </Button>
-          </form>
-        </Card>
-      )}
-
-      {!googleEnabled && !emailEnabled && (
-        <p className="text-center text-body-md text-on-surface-variant">
-          No production sign-in provider is configured yet. Set <code>AUTH_GOOGLE_ID</code>/
-          <code>AUTH_GOOGLE_SECRET</code> or the Resend email vars in <code>.env</code>.
-        </p>
-      )}
-
-      {devEnabled && (
-        <Card accent="mint" elevation="flat">
-          <CardTitle>Dev login</CardTitle>
-          <CardDescription className="mb-sm">
-            Local testing only — bypasses real auth. Disabled in production.
-          </CardDescription>
-          <div className="flex gap-sm">
-            <form
-              action={async () => {
-                'use server';
-                await signIn('dev', { role: 'customer', redirectTo: '/map' });
-              }}
-              className="flex-1"
-            >
-              <Button type="submit" variant="secondary" fullWidth>
-                As customer
-              </Button>
-            </form>
-            <form
-              action={async () => {
-                'use server';
-                await signIn('dev', { role: 'vendor', redirectTo: '/vendor/dashboard' });
-              }}
-              className="flex-1"
-            >
-              <Button type="submit" variant="secondary" fullWidth>
-                As vendor
-              </Button>
-            </form>
+    <main className="min-h-dvh bg-surface-container-low p-3 md:p-6">
+      <div className="mx-auto grid min-h-[calc(100dvh-1.5rem)] max-w-6xl overflow-hidden rounded-3xl shadow-ambient-lg md:grid-cols-2">
+        {/* Brand hero panel */}
+        <aside className="relative hidden flex-col justify-end bg-gradient-to-br from-secondary-container via-primary-container to-primary p-10 md:flex">
+          <div className="bg-sprinkle pointer-events-none absolute inset-0 opacity-30" aria-hidden="true" />
+          <div className="relative rounded-3xl bg-surface/55 p-7 backdrop-blur-md">
+            <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-surface text-3xl shadow-ambient">
+              🍦
+            </span>
+            <h2 className="font-heading text-headline-lg font-bold text-on-surface">
+              Deliver smiles, one scoop at a time.
+            </h2>
+            <p className="mt-3 text-body-md text-on-surface-variant">
+              ScoopRoute helps you optimise your vending routes with delightful precision. Ready to
+              hit the road?
+            </p>
           </div>
-        </Card>
-      )}
+        </aside>
+
+        {/* Sign-in form */}
+        <section className="flex flex-col justify-center gap-6 bg-surface px-6 py-10 sm:px-10">
+          <div>
+            <p className="font-heading text-label-md uppercase tracking-wide text-primary md:hidden">
+              ScoopRoute
+            </p>
+            <h1 className="mt-1 font-heading text-headline-lg font-bold text-on-background">
+              Welcome back
+            </h1>
+            <p className="mt-1 text-body-md text-on-surface-variant">
+              Log in to manage your sweet routes and inventory.
+            </p>
+          </div>
+
+          {emailEnabled && (
+            <form
+              action={async (formData: FormData) => {
+                'use server';
+                await signIn('resend', { email: String(formData.get('email')), redirectTo: '/' });
+              }}
+              className="flex flex-col gap-3"
+            >
+              <Input
+                name="email"
+                type="email"
+                required
+                label="Email address"
+                placeholder="name@sweetwheels.com"
+              />
+              <p className="text-label-sm text-on-surface-variant">
+                We&apos;ll email you a secure sign-in link — no password to remember.
+              </p>
+              <Button type="submit" size="lg" fullWidth>
+                Log in
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </Button>
+            </form>
+          )}
+
+          {(googleEnabled || !emailEnabled) && (
+            <>
+              {emailEnabled && (
+                <div className="flex items-center gap-3 text-label-sm uppercase tracking-wide text-on-surface-variant">
+                  <span className="h-px flex-1 bg-outline-variant/60" />
+                  Or continue with
+                  <span className="h-px flex-1 bg-outline-variant/60" />
+                </div>
+              )}
+              {googleEnabled ? (
+                <form
+                  action={async () => {
+                    'use server';
+                    await signIn('google', { redirectTo: '/' });
+                  }}
+                >
+                  <Button type="submit" variant="outline" size="lg" fullWidth>
+                    Continue with Google
+                  </Button>
+                </form>
+              ) : (
+                !emailEnabled && (
+                  <p className="rounded-2xl bg-surface-container-low px-4 py-3 text-body-md text-on-surface-variant">
+                    No production sign-in provider is configured yet. Set{' '}
+                    <code>AUTH_GOOGLE_ID</code>/<code>AUTH_GOOGLE_SECRET</code> or the Resend email
+                    vars in <code>.env</code>.
+                  </p>
+                )
+              )}
+            </>
+          )}
+
+          {devEnabled && (
+            <div className="rounded-2xl border border-secondary/40 bg-secondary-container/30 p-4">
+              <p className="font-heading text-label-md font-semibold text-on-secondary-container">
+                Dev login
+              </p>
+              <p className="mb-3 text-label-sm text-on-surface-variant">
+                Local testing only — bypasses real auth. Disabled in production.
+              </p>
+              <div className="flex gap-3">
+                <form
+                  action={async () => {
+                    'use server';
+                    await signIn('dev', { role: 'customer', redirectTo: '/map' });
+                  }}
+                  className="flex-1"
+                >
+                  <Button type="submit" variant="secondary" fullWidth>
+                    As customer
+                  </Button>
+                </form>
+                <form
+                  action={async () => {
+                    'use server';
+                    await signIn('dev', { role: 'vendor', redirectTo: '/vendor/dashboard' });
+                  }}
+                  className="flex-1"
+                >
+                  <Button type="submit" variant="secondary" fullWidth>
+                    As vendor
+                  </Button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          <p className="text-center text-body-md text-on-surface-variant">
+            Don&apos;t have an account?{' '}
+            <Link href="/signup" className="font-semibold text-primary hover:underline">
+              Start vending
+            </Link>
+          </p>
+        </section>
+      </div>
     </main>
   );
 }

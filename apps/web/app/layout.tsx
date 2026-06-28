@@ -22,6 +22,15 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: 'ScoopRoute',
   description: 'Drop a pin, watch a van approach. On-demand ice cream, on your street.',
+  applicationName: 'ScoopRoute',
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'ScoopRoute' },
+  icons: {
+    icon: [
+      { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export const viewport: Viewport = {
