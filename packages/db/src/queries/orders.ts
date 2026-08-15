@@ -1,6 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../client';
 import { orders, type Order } from '../schema/orders';
+import { summariseSales, type SalesRow, type FlavourTotal } from './sales-rollup';
+
+export { priceOrderCents } from './sales-rollup';
+export type { SalesRow, FlavourTotal } from './sales-rollup';
 
 /**
  * A matched request the customer can still pay for, priced from the vendor's
@@ -213,23 +217,6 @@ export async function markOrderRefunded(orderId: string, vendorId: string): Prom
   return row ?? null;
 }
 
-export interface SalesRow {
-  orderId: string;
-  createdAt: string;
-  flavorNote: string | null;
-  quantity: number;
-  amountCents: number;
-  currency: string;
-  status: Order['status'];
-}
-
-export interface FlavourTotal {
-  flavorNote: string;
-  count: number;
-  scoops: number;
-  cents: number;
-}
-
 export interface SalesReport {
   rows: SalesRow[];
   byFlavour: FlavourTotal[];
@@ -272,7 +259,7 @@ export async function getVendorSalesReport(
       AND (${to}::timestamptz IS NULL OR o.created_at < ${to})
     ORDER BY o.created_at DESC
   `);
-  const rows = Array.from(res as unknown as Iterable<SalesRowSql>).map((r) => ({
+  const rows: SalesRow[] = Array.from(res as unknown as Iterable<SalesRowSql>).map((r) => ({
     orderId: r.order_id,
     createdAt: new Date(r.created_at as string).toISOString(),
     flavorNote: r.flavor_note,
@@ -282,29 +269,7 @@ export async function getVendorSalesReport(
     status: r.status,
   }));
 
-  const flavours = new Map<string, FlavourTotal>();
-  let totalCents = 0;
-  let count = 0;
-  for (const row of rows) {
-    const earns = row.status === 'paid' || row.status === 'fulfilled';
-    if (earns) {
-      totalCents += row.amountCents;
-      count += 1;
-    }
-    const key = row.flavorNote?.trim() || 'Unspecified';
-    const f = flavours.get(key) ?? { flavorNote: key, count: 0, scoops: 0, cents: 0 };
-    if (earns) {
-      f.count += 1;
-      f.scoops += row.quantity;
-      f.cents += row.amountCents;
-    }
-    flavours.set(key, f);
-  }
-  const byFlavour = Array.from(flavours.values())
-    .filter((f) => f.count > 0)
-    .sort((a, b) => b.cents - a.cents);
-
-  return { rows, byFlavour, totalCents, count };
+  return { rows, ...summariseSales(rows) };
 }
 
 /** Default daily earnings target (minor units) for the goal bar (t45). */

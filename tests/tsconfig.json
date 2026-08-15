@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@scooproute/db": ["../packages/db/src/index.ts"],
+      "@scooproute/realtime": ["../packages/realtime/src/index.ts"],
+      "@web/*": ["../apps/web/*"]
+    }
+  },
+  "include": ["unit/**/*.ts", "vitest.config.ts"]
+}

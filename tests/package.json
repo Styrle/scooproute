@@ -1,0 +1,17 @@
+{
+  "name": "scooproute-tests",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Standalone Vitest unit suite for ScoopRoute pure logic. NOT part of the app build — lives outside the npm workspaces (like load/), so it never enters the app's typecheck/lint/build or deploys.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:watch": "vitest --config vitest.integration.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "vitest": "^2.1.8"
+  }
+}

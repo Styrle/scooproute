@@ -1,15 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getVendorSalesReport } from '@scooproute/db';
 import { auth } from '@/auth';
+import { csvCell } from '@/lib/csv';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 
 export const runtime = 'nodejs';
-
-/** Quote a CSV field, escaping embedded quotes (RFC 4180). */
-function csvCell(value: string | number): string {
-  const s = String(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 function parseDate(v: string | null): Date | undefined {
   if (!v) return undefined;
