@@ -34,7 +34,28 @@ Keep the root directory at the repo root: `npm ci` has to run where the
 workspaces and lockfile live. The `-c` flag is what avoids the error above — it
 points Wrangler at a specific project instead of letting it auto-detect.
 
-Node version comes from `.nvmrc` (20).
+### Node version
+
+**The build image must be Node 22 or newer.** Wrangler 4.125+, Miniflare and
+`@cloudflare/kv-asset-handler` all declare `engines.node >=22.0.0`; on Node 20
+they install with `EBADENGINE` warnings and then fail. `.nvmrc` pins `22`, which
+Workers Builds reads automatically (Node 22 is preinstalled in the image, so it
+also skips a download). If you'd rather be explicit, add a `NODE_VERSION=22`
+build variable — it takes precedence.
+
+### Build variables
+
+Build variables are **not** the same as secrets. `NEXT_PUBLIC_*` values are
+inlined into the client bundle at build time, so they must be set as build
+variables; adding them with `wrangler secret put` has no effect on them:
+
+| Build variable                 | Effect if missing                                    |
+| ------------------------------ | ---------------------------------------------------- |
+| `NEXT_PUBLIC_MAPTILER_KEY`     | Map falls back to MapLibre's keyless demo style      |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browsers can't subscribe, so push stays off entirely |
+| `NEXT_PUBLIC_SENTRY_DSN`       | No browser error tracking                            |
+
+Everything else is a runtime secret — see below.
 
 ## What was added
 

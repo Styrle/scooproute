@@ -58,7 +58,7 @@ Map rendering lives in `@scooproute/maps` so the provider stays swappable — co
 
 ## CI/CD & deployment
 
-`.github/workflows/ci.yml` runs install → lint → typecheck → build on every push to `main` and every PR (Node 20).
+`.github/workflows/ci.yml` runs install → lint → typecheck → build on every push to `main` and every PR (Node 22).
 
 **Deployment targets Cloudflare Workers** via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare). In the Workers Build settings keep **Root directory** at the repo root (npm workspaces install there), set the build command to `npm run cf:build` and the deploy command to `npx wrangler deploy -c apps/web/wrangler.jsonc`. Secrets go in with `wrangler secret put`; `NEXT_PUBLIC_*` values must be build-time env vars because they are inlined into the client bundle. Full runbook, including the cron and bundle-size notes: **[docs/DEPLOY_CLOUDFLARE.md](docs/DEPLOY_CLOUDFLARE.md)**.
 
