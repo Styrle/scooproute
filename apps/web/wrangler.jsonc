@@ -1,6 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "scooproute-web",
+  // Must match the Worker name in the Cloudflare dashboard. Workers Builds
+  // overrides this with the name of the Worker the build is attached to, but
+  // the service binding below is NOT overridden — so a mismatch here makes the
+  // deploy fail with "references Worker ... which was not found".
+  "name": "scooproute",
   // Custom entrypoint: re-exports OpenNext's generated fetch handler and adds
   // the `scheduled` handler that replaces Vercel Cron. See worker/index.ts.
   "main": "worker/index.ts",
@@ -23,7 +27,7 @@
     {
       "binding": "WORKER_SELF_REFERENCE",
       // Must match "name" above.
-      "service": "scooproute-web"
+      "service": "scooproute"
     }
   ],
   // Both jobs ran every 2 minutes on Vercel; one trigger fans out to both routes

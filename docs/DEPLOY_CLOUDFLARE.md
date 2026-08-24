@@ -43,6 +43,28 @@ Workers Builds reads automatically (Node 22 is preinstalled in the image, so it
 also skips a download). If you'd rather be explicit, add a `NODE_VERSION=22`
 build variable — it takes precedence.
 
+### Worker name
+
+`name` in `wrangler.jsonc` **must match the Worker name in the dashboard**
+(`scooproute`). Workers Builds overrides `name` with the Worker the build is
+attached to, and warns when they differ:
+
+```
+▲ Failed to match Worker name. Your config file is using the Worker name
+  "scooproute-web", but the CI system expected "scooproute".
+```
+
+That warning is survivable on its own — but the `WORKER_SELF_REFERENCE` service
+binding is **not** overridden, so it keeps pointing at the name in the config
+and the deploy dies after a successful build:
+
+```
+✘ Service binding 'WORKER_SELF_REFERENCE' references Worker 'scooproute-web'
+  which was not found. [code: 10143]
+```
+
+If you rename the Worker, change `name` and `services[0].service` together.
+
 ### Build variables
 
 Build variables are **not** the same as secrets. `NEXT_PUBLIC_*` values are
@@ -137,10 +159,13 @@ The single biggest lever was Sentry. `@sentry/nextjs`'s server SDK is
 `@sentry/node` + OpenTelemetry, which cost **1034 KiB gzipped** and cannot run
 on workerd anyway (it needs Node internals workerd does not provide). So:
 
-- `sentry.client.config.ts` still handles browser errors, via `withSentryConfig`.
+- `instrumentation-client.ts` still handles browser errors (this is the Next 15
+  convention that replaced the deprecated `sentry.client.config.ts`).
 - `@sentry/cloudflare` wraps the Worker in `worker/index.ts` for server errors.
 - `instrumentation.ts` is intentionally empty, and `sentry.server.config.ts` /
-  `sentry.edge.config.ts` were removed.
+  `sentry.edge.config.ts` were removed. The build warns that `onRequestError` is
+  missing — expected, since that hook only exists in `@sentry/nextjs` and
+  exporting it would pull the Node SDK back in.
 
 If the Worker ever exceeds the limit, the next candidates are `ably` (used only
 for `createTokenRequest` and `publish` server-side — both are plain REST calls

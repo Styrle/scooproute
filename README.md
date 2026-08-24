@@ -72,7 +72,7 @@ npm run cf:deploy     # build + deploy
 
 ## Observability
 
-Error tracking uses **Sentry**, split by runtime: `@sentry/nextjs` covers the browser (`sentry.client.config.ts`) plus a `global-error` boundary, and `@sentry/cloudflare` wraps the Worker in `apps/web/worker/index.ts` for server-side errors. The Node Sentry SDK is deliberately not loaded — it cannot run on workerd and cost ~1 MB gzipped of the Worker's 3 MB budget. It all stays a no-op until `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set; source-map upload additionally needs `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`. Structured logging is the `@scooproute/logger` package — JSON lines, level via `LOG_LEVEL`.
+Error tracking uses **Sentry**, split by runtime: `@sentry/nextjs` covers the browser (`instrumentation-client.ts`) plus a `global-error` boundary, and `@sentry/cloudflare` wraps the Worker in `apps/web/worker/index.ts` for server-side errors. The Node Sentry SDK is deliberately not loaded — it cannot run on workerd and cost ~1 MB gzipped of the Worker's 3 MB budget. It all stays a no-op until `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set; source-map upload additionally needs `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`. Structured logging is the `@scooproute/logger` package — JSON lines, level via `LOG_LEVEL`.
 
 ## Auth & roles (Auth.js v5)
 
