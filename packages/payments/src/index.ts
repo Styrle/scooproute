@@ -11,6 +11,7 @@ import Stripe from 'stripe';
  */
 
 let stripe: Stripe | null = null;
+let cryptoProvider: ReturnType<typeof Stripe.createSubtleCryptoProvider> | null = null;
 
 export function isPaymentsConfigured(): boolean {
   return !!process.env.STRIPE_SECRET_KEY;
@@ -19,7 +20,13 @@ export function isPaymentsConfigured(): boolean {
 function getStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error('Payments not configured (set STRIPE_SECRET_KEY).');
-  if (!stripe) stripe = new Stripe(key);
+  if (!stripe) {
+    stripe = new Stripe(key, {
+      // Cloudflare Workers have no node:http — the SDK must issue its calls
+      // through the platform's fetch().
+      httpClient: Stripe.createFetchHttpClient(),
+    });
+  }
   return stripe;
 }
 
@@ -68,11 +75,25 @@ export async function createCheckoutSession(params: CheckoutParams): Promise<Che
 /**
  * Verify and parse a webhook payload. Throws if the signature doesn't match the
  * configured `STRIPE_WEBHOOK_SECRET`, so callers can return 400 on tampering.
+ *
+ * Async because the synchronous `constructEvent` needs node:crypto's blocking
+ * HMAC, which workerd doesn't provide; `constructEventAsync` with the
+ * SubtleCrypto provider does the same verification over WebCrypto.
  */
-export function constructWebhookEvent(rawBody: string, signature: string): Stripe.Event {
+export async function constructWebhookEvent(
+  rawBody: string,
+  signature: string,
+): Promise<Stripe.Event> {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) throw new Error('Webhook secret not configured (set STRIPE_WEBHOOK_SECRET).');
-  return getStripe().webhooks.constructEvent(rawBody, signature, secret);
+  cryptoProvider ??= Stripe.createSubtleCryptoProvider();
+  return getStripe().webhooks.constructEventAsync(
+    rawBody,
+    signature,
+    secret,
+    undefined,
+    cryptoProvider,
+  );
 }
 
 export interface RefundResult {

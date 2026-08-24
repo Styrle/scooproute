@@ -13,7 +13,8 @@ export const runtime = 'nodejs';
  * when payments ARE configured (real money goes through Checkout + webhook) and
  * in production.
  */
-export async function POST(_req: Request, { params }: { params: { id: string } }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   if (isPaymentsConfigured() || process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Not available' }, { status: 404 });
   }
@@ -24,7 +25,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   const dbUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) });
   if (!dbUser) return NextResponse.json({ error: 'No matching user' }, { status: 404 });
 
-  const order = await markOrderPaidById(params.id, dbUser.id);
+  const order = await markOrderPaidById(id, dbUser.id);
   if (!order) return NextResponse.json({ error: 'No pending order' }, { status: 409 });
 
   await publish(channels.customer(dbUser.id), 'order_paid', {

@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('cron/cleanup');
 
 /**
- * t41 — presence + stale cleanup, triggered by Vercel Cron (see vercel.json).
+ * t41 — presence + stale cleanup, run by the Cloudflare Cron Trigger declared
+ * in apps/web/wrangler.jsonc and dispatched by worker/index.ts.
  *
  * Auth mirrors the aggregation job: requires `Authorization: Bearer
  * ${CRON_SECRET}` when the secret is set; with no secret it's allowed only

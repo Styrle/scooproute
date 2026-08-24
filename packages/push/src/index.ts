@@ -1,33 +1,35 @@
-import webpush from 'web-push';
+import { sendWebPush, type VapidKeys } from './webpush';
 
 /**
  * Web Push (VAPID) wrapper for t38. Env-gated like the realtime gateway: with no
  * VAPID keys configured, `isPushConfigured()` is false and `sendPush` no-ops, so
  * every caller works unchanged whether or not push is set up.
  *
+ * The protocol lives in ./webpush.ts, implemented on WebCrypto + fetch. It used
+ * to be the `web-push` package, which needs node:https and crypto.createECDH —
+ * neither exists on Cloudflare Workers.
+ *
  * Required env (generate a keypair with `npx web-push generate-vapid-keys`):
  *   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (a mailto: or https: URL)
  * The public key is also exposed to the browser as NEXT_PUBLIC_VAPID_PUBLIC_KEY.
  */
 
-let configured = false;
-
 export function isPushConfigured(): boolean {
   return (
-    !!process.env.VAPID_PUBLIC_KEY &&
-    !!process.env.VAPID_PRIVATE_KEY &&
-    !!process.env.VAPID_SUBJECT
+    !!process.env.VAPID_PUBLIC_KEY && !!process.env.VAPID_PRIVATE_KEY && !!process.env.VAPID_SUBJECT
   );
 }
 
-function ensureVapid(): void {
-  if (configured) return;
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT as string,
-    process.env.VAPID_PUBLIC_KEY as string,
-    process.env.VAPID_PRIVATE_KEY as string,
-  );
-  configured = true;
+/**
+ * Read the keys per call rather than caching them at module load — on Workers
+ * `process.env` is only populated once a request is in flight.
+ */
+function vapidKeys(): VapidKeys {
+  return {
+    subject: process.env.VAPID_SUBJECT as string,
+    publicKey: process.env.VAPID_PUBLIC_KEY as string,
+    privateKey: process.env.VAPID_PRIVATE_KEY as string,
+  };
 }
 
 /** The encryption keys a browser supplies when subscribing. */
@@ -46,9 +48,7 @@ export interface PushPayload {
   tag?: string;
 }
 
-export type PushResult =
-  | { ok: true }
-  | { ok: false; gone: boolean; error: string };
+export type PushResult = { ok: true } | { ok: false; gone: boolean; error: string };
 
 /**
  * Send one notification. Returns `{ ok: false, gone: true }` when the push
@@ -57,19 +57,22 @@ export type PushResult =
  */
 export async function sendPush(sub: PushKeys, payload: PushPayload): Promise<PushResult> {
   if (!isPushConfigured()) return { ok: false, gone: false, error: 'not configured' };
-  ensureVapid();
+
   try {
-    await webpush.sendNotification(
-      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-      JSON.stringify(payload),
-    );
-    return { ok: true };
+    const res = await sendWebPush(sub, JSON.stringify(payload), vapidKeys());
+    if (res.ok) return { ok: true };
+
+    const gone = res.status === 404 || res.status === 410;
+    return {
+      ok: false,
+      gone,
+      error: `push service responded ${res.status}${res.body ? `: ${res.body}` : ''}`,
+    };
   } catch (err) {
-    const statusCode =
-      typeof err === 'object' && err !== null && 'statusCode' in err
-        ? (err as { statusCode?: number }).statusCode
-        : undefined;
-    const gone = statusCode === 404 || statusCode === 410;
-    return { ok: false, gone, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      gone: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }

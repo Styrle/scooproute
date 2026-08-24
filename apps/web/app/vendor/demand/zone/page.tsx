@@ -44,10 +44,11 @@ function BackLink() {
 export default async function ZoneDetailPage({
   searchParams,
 }: {
-  searchParams: { lng?: string; lat?: string };
+  searchParams: Promise<{ lng?: string; lat?: string }>;
 }) {
-  const lng = Number(searchParams.lng);
-  const lat = Number(searchParams.lat);
+  const { lng: lngParam, lat: latParam } = await searchParams;
+  const lng = Number(lngParam);
+  const lat = Number(latParam);
   const valid = Number.isFinite(lng) && Number.isFinite(lat);
 
   let detail: ZoneDetail | null = null;

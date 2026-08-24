@@ -2,7 +2,7 @@
   "name": "@scooproute/push",
   "version": "0.0.0",
   "private": true,
-  "description": "Web Push (VAPID) wrapper — env-gated, degrades gracefully.",
+  "description": "Web Push (VAPID) over WebCrypto — zero-dependency, env-gated, Workers-safe.",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -14,10 +14,6 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.10",
-    "@types/web-push": "^3.6.4",
     "typescript": "^5.4.5"
-  },
-  "dependencies": {
-    "web-push": "^3.6.7"
   }
 }

@@ -10,6 +10,10 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "cf:build": "npm run cf:build -w web",
+    "cf:preview": "npm run cf:preview -w web",
+    "cf:deploy": "npm run cf:deploy -w web",
+    "cf:typegen": "npm run cf:typegen -w web",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,cjs,md,json,css}\"",

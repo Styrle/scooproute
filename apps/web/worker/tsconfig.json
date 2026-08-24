@@ -1,0 +1,14 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // workerd's globals replace the browser ones, so the DOM lib must stay out:
+    // both declare Response/fetch/etc and they are not the same types.
+    "lib": ["ES2022"],
+    "types": [],
+    "allowJs": false,
+    "jsx": "preserve",
+    "noEmit": true
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}

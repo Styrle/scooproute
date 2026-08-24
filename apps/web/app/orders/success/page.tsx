@@ -17,9 +17,9 @@ export const dynamic = 'force-dynamic';
 export default async function OrderSuccessPage({
   searchParams,
 }: {
-  searchParams: { session_id?: string };
+  searchParams: Promise<{ session_id?: string }>;
 }) {
-  const sessionId = searchParams.session_id;
+  const { session_id: sessionId } = await searchParams;
   let receipt: Receipt | null = null;
 
   if (sessionId) {

@@ -27,7 +27,8 @@ const ERROR_MESSAGE: Record<string, string> = {
 };
 
 /** t49 — leave a star rating + optional note for a fulfilled order. */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -45,7 +46,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!dbUser) return NextResponse.json({ error: 'No matching user' }, { status: 404 });
 
   const result = await createReview({
-    orderId: params.id,
+    orderId: id,
     customerId: dbUser.id,
     rating: parsed.data.rating,
     comment: parsed.data.comment ?? null,
@@ -58,6 +59,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     );
   }
 
-  log.info('review left', { orderId: params.id, rating: result.review.rating });
+  log.info('review left', { orderId: id, rating: result.review.rating });
   return NextResponse.json({ ok: true, rating: result.review.rating });
 }

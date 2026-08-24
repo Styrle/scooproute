@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const raw = await req.text();
   let event: Stripe.Event;
   try {
-    event = constructWebhookEvent(raw, sig);
+    event = await constructWebhookEvent(raw, sig);
   } catch (err) {
     log.warn('signature verification failed', {
       error: err instanceof Error ? err.message : String(err),

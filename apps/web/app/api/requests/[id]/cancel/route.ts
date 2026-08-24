@@ -13,7 +13,8 @@ const log = createLogger('api/requests/cancel');
  * Any still-pending order for the request is cancelled in the same transaction,
  * so an abandoned checkout can't be paid afterwards.
  */
-export async function POST(_req: Request, { params }: { params: { id: string } }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -25,7 +26,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   const dbUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) });
   if (!dbUser) return NextResponse.json({ error: 'No matching user' }, { status: 404 });
 
-  const result = await cancelRequestForCustomer(params.id, dbUser.id);
+  const result = await cancelRequestForCustomer(id, dbUser.id);
   if (!result) {
     return NextResponse.json(
       { error: 'That request can’t be cancelled (already served or withdrawn).' },
@@ -33,6 +34,6 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     );
   }
 
-  log.info('request withdrawn', { requestId: params.id, cancelledOrder: result.cancelledOrder });
+  log.info('request withdrawn', { requestId: id, cancelledOrder: result.cancelledOrder });
   return NextResponse.json({ ok: true, cancelledOrder: result.cancelledOrder });
 }

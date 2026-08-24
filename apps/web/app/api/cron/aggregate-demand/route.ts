@@ -10,9 +10,10 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('cron/aggregate-demand');
 
 /**
- * t37 — demand aggregation job, triggered by Vercel Cron (see vercel.json).
+ * t37 — demand aggregation job, run by the Cloudflare Cron Trigger declared in
+ * apps/web/wrangler.jsonc and dispatched by worker/index.ts.
  *
- * Auth: Vercel attaches `Authorization: Bearer ${CRON_SECRET}` to cron requests
+ * Auth: the scheduled handler attaches `Authorization: Bearer ${CRON_SECRET}`
  * when the secret is set. We require a match whenever CRON_SECRET is present;
  * with no secret we allow it only outside production, so a misconfigured prod
  * deploy fails closed rather than exposing an open trigger.

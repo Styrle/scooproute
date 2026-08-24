@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "scooproute-web",
+  // Custom entrypoint: re-exports OpenNext's generated fetch handler and adds
+  // the `scheduled` handler that replaces Vercel Cron. See worker/index.ts.
+  "main": "worker/index.ts",
+  // >= 2025-08-15 turns on workerd's node:http/node:https client, which the
+  // bundled Node-oriented SDKs (postgres.js, ably, stripe) fall back to.
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": [
+    // node:crypto / node:net / node:buffer etc. Required by postgres.js (TCP to
+    // Neon) and by Auth.js.
+    "nodejs_compat",
+    // Route the app's own fetch() calls over the public internet rather than
+    // looping back into this Worker.
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      // Must match "name" above.
+      "service": "scooproute-web"
+    }
+  ],
+  // Both jobs ran every 2 minutes on Vercel; one trigger fans out to both routes
+  // in worker/index.ts.
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  },
+  "vars": {
+    // Absolute origin the cron handler builds its synthetic requests against.
+    // Set this to your production URL.
+    "CRON_ORIGIN": "https://scooproute.example.com"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

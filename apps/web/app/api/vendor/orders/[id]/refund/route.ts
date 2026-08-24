@@ -17,7 +17,8 @@ const log = createLogger('api/vendor/orders/refund');
  * straight to recording the refund so the lifecycle stays exercisable. Gated on
  * `status = 'paid'`, so a fulfilled or already-refunded order is refused.
  */
-export async function POST(_req: Request, { params }: { params: { id: string } }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -29,7 +30,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   const ctx = await getVendorContextByEmail(session.user.email);
   if (!ctx?.profile) return NextResponse.json({ error: 'No vendor profile.' }, { status: 404 });
 
-  const order = await getVendorOrder(params.id, ctx.profile.id);
+  const order = await getVendorOrder(id, ctx.profile.id);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   if (order.status !== 'paid') {
     return NextResponse.json(

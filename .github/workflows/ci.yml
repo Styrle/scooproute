@@ -35,3 +35,14 @@ jobs:
         env:
           # Placeholder so the Auth.js build step has a secret in CI.
           AUTH_SECRET: ci-placeholder-secret-not-used-at-runtime
+
+      - name: Unit tests
+        run: npm ci && npm test
+        working-directory: tests
+
+      # Builds the actual Cloudflare Worker bundle. Catches adapter/runtime
+      # breakage that a plain `next build` misses, before it reaches a deploy.
+      - name: Build Cloudflare Worker
+        run: npm run cf:build
+        env:
+          AUTH_SECRET: ci-placeholder-secret-not-used-at-runtime

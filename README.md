@@ -2,7 +2,7 @@
 
 On-demand, two-sided ice cream marketplace. Customers drop a "request a scoop" pin and watch a van approach; vendors see where demand is clustering and route to it.
 
-This repo is a **Turborepo + npm workspaces** monorepo. **Phase 0 (foundations, t01–t11) is complete in code**: monorepo + Next.js, the Sundae Modernism theme and UI kit, Postgres + PostGIS data layer, Auth.js with role-guarded routing, CI/CD, and error tracking + logging. The tasks that depend on external accounts (Neon, Upstash, Vercel, Sentry) are wired up and waiting only on credentials. MVP scope is phases 0–4. **Phase 1 (Customer MVP) is nearly complete** — map + swappable provider (t12), geolocation (t13), cone markers (t14), address search (t15), the Request-a-Scoop flow → PostGIS (t16/t17), and bottom navigation (t19) are in. Only high-demand zone display (t18) remains.
+This repo is a **Turborepo + npm workspaces** monorepo. **Phase 0 (foundations, t01–t11) is complete in code**: monorepo + Next.js, the Sundae Modernism theme and UI kit, Postgres + PostGIS data layer, Auth.js with role-guarded routing, CI/CD, and error tracking + logging. The tasks that depend on external accounts (Neon, Upstash, Cloudflare, Sentry) are wired up and waiting only on credentials. MVP scope is phases 0–4. **Phase 1 (Customer MVP) is nearly complete** — map + swappable provider (t12), geolocation (t13), cone markers (t14), address search (t15), the Request-a-Scoop flow → PostGIS (t16/t17), and bottom navigation (t19) are in. Only high-demand zone display (t18) remains.
 
 ## Stack
 
@@ -27,16 +27,20 @@ scooproute/
 │     ├─ auth.ts                # Auth.js (adapter + providers, Node)
 │     ├─ auth.config.ts         # edge-safe config + route guard
 │     ├─ middleware.ts          # role-guarded routing (t09)
-│     └─ lib/, types/           # role config, guards, session types
+│     ├─ lib/, types/           # role config, guards, session types
+│     ├─ wrangler.jsonc         # Cloudflare Worker config (bindings, cron trigger)
+│     └─ worker/                # Worker entrypoint: OpenNext fetch + cron scheduled
 ├─ packages/
 │  ├─ config/                   # Tailwind preset + tokens.css (design tokens)
 │  ├─ ui/                       # shared components (Button, Card, Input, Chip, MeltingScoopBar)
 │  ├─ db/                       # Drizzle schema + PostGIS migrations + seed (Postgres)
 │  ├─ redis/                    # Upstash Redis client (presence + demand counters)
 │  ├─ logger/                   # zero-dependency structured (JSON) logger
+│  ├─ push/                     # Web Push (VAPID) over WebCrypto — no dependencies
 │  └─ maps/                     # swappable map provider wrapper (MapLibre GL)
+├─ docs/DEPLOY_CLOUDFLARE.md    # Cloudflare Workers deployment runbook
 ├─ .github/workflows/ci.yml     # lint + typecheck + build on every PR
-├─ vercel.json                  # monorepo build config for Vercel
+├─ vercel.json                  # legacy Vercel build config (superseded by Cloudflare)
 ├─ turbo.json
 ├─ tsconfig.base.json
 └─ package.json                 # npm workspaces
@@ -56,11 +60,19 @@ Map rendering lives in `@scooproute/maps` so the provider stays swappable — co
 
 `.github/workflows/ci.yml` runs install → lint → typecheck → build on every push to `main` and every PR (Node 20).
 
-For Vercel, connect the repo and set the project's **Root Directory to the repo root** (the included `vercel.json` builds `web` via Turbo and serves `apps/web/.next`). Add the env vars from `.env.example` in the Vercel dashboard. Each PR then gets a preview deploy.
+**Deployment targets Cloudflare Workers** via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare). In the Workers Build settings keep **Root directory** at the repo root (npm workspaces install there), set the build command to `npm run cf:build` and the deploy command to `npx wrangler deploy -c apps/web/wrangler.jsonc`. Secrets go in with `wrangler secret put`; `NEXT_PUBLIC_*` values must be build-time env vars because they are inlined into the client bundle. Full runbook, including the cron and bundle-size notes: **[docs/DEPLOY_CLOUDFLARE.md](docs/DEPLOY_CLOUDFLARE.md)**.
+
+```bash
+npm run cf:build      # next build + OpenNext bundle
+npm run cf:preview    # run the real Worker locally in workerd
+npm run cf:deploy     # build + deploy
+```
+
+`vercel.json` is left in place but superseded — if a Vercel deployment stays live, disable its `crons` block so the jobs don't run twice.
 
 ## Observability
 
-Error tracking uses **Sentry** (`@sentry/nextjs`), wired across client/server/edge runtimes plus a `global-error` boundary. It stays a no-op until `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set; source-map upload additionally needs `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`. Structured logging is the `@scooproute/logger` package — JSON lines, level via `LOG_LEVEL`.
+Error tracking uses **Sentry**, split by runtime: `@sentry/nextjs` covers the browser (`sentry.client.config.ts`) plus a `global-error` boundary, and `@sentry/cloudflare` wraps the Worker in `apps/web/worker/index.ts` for server-side errors. The Node Sentry SDK is deliberately not loaded — it cannot run on workerd and cost ~1 MB gzipped of the Worker's 3 MB budget. It all stays a no-op until `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set; source-map upload additionally needs `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`. Structured logging is the `@scooproute/logger` package — JSON lines, level via `LOG_LEVEL`.
 
 ## Auth & roles (Auth.js v5)
 
@@ -114,18 +126,18 @@ npm run dev          # http://localhost:3000  (try /styleguide to see the UI kit
 
 A scheduled job materialises live demand into the `demand_zones` table. Each pass runs the **same `ST_SnapToGrid` clustering the app shows live** (so the snapshot ranking matches the map and list), then writes one row per zone, all sharing that pass's `computed_at`. The table is append-only history: the newest `computed_at` is the current ranking, and rows sharing a `cell_key` across passes form a zone's demand trend over time — durable history that backs the demand-trend chart (t28) without each client re-clustering. Old snapshots are pruned past a retention window so the table stays bounded.
 
-- **Hosted:** Vercel Cron hits `GET /api/cron/aggregate-demand` (see `vercel.json`, every 2 minutes). The route is guarded by `CRON_SECRET` (Vercel attaches it as a Bearer token); with no secret set it's open only outside production, so a misconfigured prod deploy fails closed. After persisting the snapshot it publishes one `demand:feed` update over Ably (a no-op without `ABLY_API_KEY`).
+- **Hosted:** a Cloudflare Cron Trigger (see `apps/web/wrangler.jsonc`, every 2 minutes) fires the Worker's `scheduled` handler, which calls `GET /api/cron/aggregate-demand`. The route is guarded by `CRON_SECRET` (the handler attaches it as a Bearer token); with no secret set it's open only outside production, so a misconfigured prod deploy fails closed. After persisting the snapshot it publishes one `demand:feed` update over Ably (a no-op without `ABLY_API_KEY`).
 - **Local / any scheduler:** `npm run db:aggregate` runs a single pass.
 - **Reads:** `getLatestDemandSnapshot()` returns the current ranking; `getZoneSnapshotTrend({ point, hours })` returns a zone's trend from history, in the same `DemandTrendPoint` shape as the live t28 trend.
 
-> Vercel Cron granularity below daily needs a Pro plan; on Hobby the schedule effectively runs once a day — adjust `vercel.json` or drive `db:aggregate` from an external scheduler.
+> Cloudflare Cron Triggers run at 1-minute granularity on every plan, so the 2-minute schedule works as written. `npm run db:aggregate` still drives one pass locally.
 
 ## Presence & stale cleanup (t41)
 
 Presence is durable in `vendor_profiles.is_online` (mirrored into a Redis online set), but a vendor who closes their tab or loses signal would otherwise stay "online" forever. Two mechanisms keep it honest:
 
 - **Heartbeat.** While online, the portal pings `POST /api/vendor/heartbeat` every 30s to bump `last_seen_at` — independent of GPS, so an online-but-not-broadcasting vendor stays fresh. `getOnlineVans()` only returns vans whose heartbeat is within a stale window (default 120s), so the customer map self-heals between cleanup passes.
-- **Cleanup job.** Vercel Cron hits `GET /api/cron/cleanup` (`CRON_SECRET`-guarded, same as t37). `runStaleCleanup()` flips vendors with a lapsed/absent heartbeat offline and expires `requested` demand pins past their TTL (or untimed pins older than a hard ceiling), then evicts the dropped vendors from the Redis online set. `npm run db:cleanup` runs one pass locally.
+- **Cleanup job.** The same Cron Trigger also calls `GET /api/cron/cleanup` (`CRON_SECRET`-guarded, same as t37). `runStaleCleanup()` flips vendors with a lapsed/absent heartbeat offline and expires `requested` demand pins past their TTL (or untimed pins older than a hard ceiling), then evicts the dropped vendors from the Redis online set. `npm run db:cleanup` runs one pass locally.
 
 ## Messaging & push (t39 / t38)
 
