@@ -1,19 +1,31 @@
-import * as Ably from 'ably';
+import { BaseRest, FetchRequest } from 'ably/modular';
+import type { TokenRequest } from 'ably';
 
-let rest: Ably.Rest | null = null;
+let rest: BaseRest | null = null;
 
 /** True when an Ably key is present. Callers should degrade gracefully otherwise. */
 export function isRealtimeConfigured(): boolean {
   return !!process.env.ABLY_API_KEY;
 }
 
-function getRest(): Ably.Rest {
+/**
+ * Built from Ably's *modular* entry point with only the `FetchRequest` plugin.
+ *
+ * The default `ably` import resolves to its Node build under a server webpack
+ * target, which pulls in MsgPack → `bops`. That calls `new Function(...)` at
+ * module load, and Cloudflare Workers forbid runtime code generation — it threw
+ * `EvalError: Code generation from strings disallowed for this context` on
+ * every request. Omitting the MsgPack plugin drops that path entirely; JSON is
+ * the wire format instead, and the client talks over `fetch` rather than
+ * node:http. It also tree-shakes to a fraction of the full SDK.
+ */
+function getRest(): BaseRest {
   const key = process.env.ABLY_API_KEY;
   if (!key) {
     throw new Error('Realtime is not configured (set ABLY_API_KEY).');
   }
   if (!rest) {
-    rest = new Ably.Rest({ key });
+    rest = new BaseRest({ key, plugins: { FetchRequest } });
   }
   return rest;
 }
@@ -22,7 +34,7 @@ function getRest(): Ably.Rest {
  * Mint a short-lived token request for a browser client (used by the token
  * endpoint). Clients authenticate with this instead of ever seeing the API key.
  */
-export async function createTokenRequest(clientId: string): Promise<Ably.TokenRequest> {
+export async function createTokenRequest(clientId: string): Promise<TokenRequest> {
   return getRest().auth.createTokenRequest({ clientId });
 }
 

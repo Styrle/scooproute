@@ -10,6 +10,13 @@ const googleEnabled = !!process.env.AUTH_GOOGLE_ID && !!process.env.AUTH_GOOGLE_
  * Node-only providers) and spread into the full Node config in `auth.ts`.
  */
 export default {
+  // Auth.js only auto-trusts the Host header on platforms it recognises
+  // (Vercel, Netlify, Cloudflare Pages). A Worker is none of those, so without
+  // this every auth request fails with `UntrustedHost` and sign-in breaks.
+  // Cloudflare terminates TLS and sets Host for your own hostnames, so the
+  // header is trustworthy here. Set AUTH_URL to pin an exact origin if you'd
+  // rather not rely on that.
+  trustHost: true,
   pages: { signIn: '/login' },
   providers: googleEnabled
     ? [

@@ -151,7 +151,7 @@ twice — delete the `crons` block there, or the file, once Cloudflare is primar
 
 ## Bundle size
 
-The Worker is currently **~2.76 MiB gzipped**. The Workers limits are **3 MiB on
+The Worker is currently **~2.60 MiB gzipped**. The Workers limits are **3 MiB on
 the free plan** and 10 MiB on paid, so this fits — but with little headroom on
 free. `wrangler deploy` prints the number on every deploy; watch it.
 
@@ -167,9 +167,23 @@ on workerd anyway (it needs Node internals workerd does not provide). So:
   missing — expected, since that hook only exists in `@sentry/nextjs` and
   exporting it would pull the Node SDK back in.
 
-If the Worker ever exceeds the limit, the next candidates are `ably` (used only
-for `createTokenRequest` and `publish` server-side — both are plain REST calls
-that could be hand-rolled) and `stripe`.
+If the Worker ever exceeds the limit, the next candidate is `stripe`.
+
+## Verifying locally before you deploy
+
+`wrangler dev` runs the built Worker in workerd — the same runtime as
+production — so it catches Workers-only failures that `next dev` cannot:
+
+```bash
+npm run cf:build
+npx wrangler dev -c apps/web/wrangler.jsonc --port 8788 --local
+curl -s -o /dev/null -w '%{http_code}
+' http://127.0.0.1:8788/
+```
+
+With no `apps/web/.dev.vars` this mirrors a deployment with no secrets set, so
+you also see how the app degrades. Both bugs below were found this way rather
+than from a deploy.
 
 ## Code changes the Workers runtime required
 
@@ -185,6 +199,22 @@ These were runtime incompatibilities, not config:
   unchanged and the package now has zero dependencies. Covered by
   `tests/unit/webpush.test.ts`, which decrypts our own ciphertext as a
   subscriber would and verifies the VAPID JWT signature.
+- **Ably must use its modular build.** The bare `ably` import resolves to
+  `build/ably-node.js` under a server webpack target, which pulls in MsgPack →
+  `bops`. `bops` calls `new Function(...)` at module load and workerd forbids
+  runtime code generation, so _every_ request 500'd with `EvalError: Code
+generation from strings disallowed for this context`. Both
+  `packages/realtime/src/server.ts` and `react.tsx` now import from
+  `ably/modular` and pass only the plugins they need (`FetchRequest`, plus
+  `WebSocketTransport` on the client). Omitting the `MsgPack` plugin drops that
+  path entirely; JSON is the wire format instead. This also cut ~160 KiB gzipped.
+  Note `react.tsx` is a `'use client'` component — Next still server-renders it,
+  so its imports land in the Worker too.
+- **Auth.js needs `trustHost: true`.** It only auto-trusts the Host header on
+  platforms it recognises (Vercel, Netlify, Cloudflare _Pages_). A Worker is
+  none of those, so every auth request failed with `UntrustedHost` and sign-in
+  was broken. Set in `auth.config.ts`; set `AUTH_URL` instead to pin an exact
+  origin.
 - **`serverComponentsExternalPackages: ['ably']` removed.** Workers have no
   `node_modules` at runtime, so an externalised package is unresolvable in
   production — everything must be bundled.

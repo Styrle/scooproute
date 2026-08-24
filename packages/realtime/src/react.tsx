@@ -9,12 +9,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import * as Ably from 'ably';
+import { BaseRealtime, FetchRequest, WebSocketTransport } from 'ably/modular';
+import type { Message, TokenRequest } from 'ably';
 
 export type RealtimeStatus = 'disabled' | 'connecting' | 'connected' | 'error';
 
 interface RealtimeContextValue {
-  client: Ably.Realtime | null;
+  client: BaseRealtime | null;
   status: RealtimeStatus;
 }
 
@@ -36,12 +37,12 @@ export interface RealtimeProviderProps {
  * untouched, so the app works fully without realtime.
  */
 export function RealtimeProvider({ children, tokenUrl = '/api/realtime/token' }: RealtimeProviderProps) {
-  const [client, setClient] = useState<Ably.Realtime | null>(null);
+  const [client, setClient] = useState<BaseRealtime | null>(null);
   const [status, setStatus] = useState<RealtimeStatus>('disabled');
 
   useEffect(() => {
     let cancelled = false;
-    let instance: Ably.Realtime | null = null;
+    let instance: BaseRealtime | null = null;
 
     (async () => {
       try {
@@ -52,12 +53,20 @@ export function RealtimeProvider({ children, tokenUrl = '/api/realtime/token' }:
           return;
         }
         setStatus('connecting');
-        instance = new Ably.Realtime({
+        // Modular build with just a transport and an HTTP implementation.
+        // The default `ably` entry resolves to its Node build under a server
+        // webpack target, which pulls in MsgPack -> bops; that calls
+        // new Function() at module load and Cloudflare Workers forbid runtime
+        // code generation. This component is 'use client', but Next still
+        // server-renders it, so the Node build reached the Worker and threw on
+        // every request.
+        instance = new BaseRealtime({
+          plugins: { WebSocketTransport, FetchRequest },
           authCallback: async (_params, callback) => {
             try {
               const r = await fetch(tokenUrl);
               if (!r.ok) throw new Error(`token request failed (${r.status})`);
-              const tokenRequest = (await r.json()) as Ably.TokenRequest;
+              const tokenRequest = (await r.json()) as TokenRequest;
               callback(null, tokenRequest);
             } catch (err) {
               callback(err instanceof Error ? err.message : 'token error', null);
@@ -102,7 +111,7 @@ export interface ChannelHandle {
  */
 export function useChannel(
   channelName: string | null,
-  onMessage?: (msg: Ably.Message) => void,
+  onMessage?: (msg: Message) => void,
 ): ChannelHandle {
   const { client } = useContext(RealtimeContext);
   const cbRef = useRef(onMessage);
@@ -111,7 +120,7 @@ export function useChannel(
   useEffect(() => {
     if (!client || !channelName) return;
     const channel = client.channels.get(channelName);
-    const listener = (msg: Ably.Message) => cbRef.current?.(msg);
+    const listener = (msg: Message) => cbRef.current?.(msg);
     void channel.subscribe(listener);
     return () => {
       channel.unsubscribe(listener);
