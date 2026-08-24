@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, vendorProfiles } from '@scooproute/db';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
+import { isDemoMode } from '@/lib/demo/mode';
+import { setDemoVanLocation } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +21,7 @@ const LocationSchema = z.object({
  * fallback (polling /api/vans).
  */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -42,6 +44,11 @@ export async function POST(req: Request) {
   const ctx = await getVendorContextByEmail(session.user.email);
   if (!ctx?.profile) {
     return NextResponse.json({ error: 'No vendor profile.' }, { status: 404 });
+  }
+
+  if (isDemoMode()) {
+    setDemoVanLocation(parsed.data);
+    return NextResponse.json({ ok: true });
   }
 
   await db

@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { completeZoneForVendor, markOrdersFulfilledByRequestIds } from '@scooproute/db';
 import { publish, channels } from '@scooproute/realtime';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { notifyUsers } from '@/lib/push/notify';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoZoneDetail } from '@/lib/demo/fixtures';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +20,7 @@ const CompleteSchema = z.object({
 
 /** t40 — mark a reserved stop complete; its requests flip to fulfilled. */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -44,6 +46,11 @@ export async function POST(req: Request) {
   const ctx = await getVendorContextByEmail(session.user.email);
   if (!ctx?.profile) {
     return NextResponse.json({ error: 'No vendor profile.' }, { status: 404 });
+  }
+
+  if (isDemoMode()) {
+    const { reservedCount } = demoZoneDetail({ lng: parsed.data.lng, lat: parsed.data.lat });
+    return NextResponse.json({ completed: reservedCount });
   }
 
   const { completed, customerIds, requestIds } = await completeZoneForVendor({

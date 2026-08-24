@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, users, markOrderPaidById } from '@scooproute/db';
 import { isPaymentsConfigured } from '@scooproute/payments';
 import { publish, channels } from '@scooproute/realtime';
+import { isDemoMode } from '@/lib/demo/mode';
 
 export const runtime = 'nodejs';
 
@@ -15,10 +16,14 @@ export const runtime = 'nodejs';
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Demo mode is the one production-shaped build where this path stays open:
+  // there is no Stripe, no money and no order table behind it.
+  if (isDemoMode()) return NextResponse.json({ ok: true, status: 'paid' });
+
   if (isPaymentsConfigured() || process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Not available' }, { status: 404 });
   }
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

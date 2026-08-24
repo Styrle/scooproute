@@ -1,8 +1,10 @@
 import { Card, CardTitle, CardDescription } from '@scooproute/ui';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { getMenuItems } from '@scooproute/db';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { MenuManager, type MenuItemView } from '@/components/vendor/MenuManager';
+import { isDemoMode } from '@/lib/demo/mode';
+import { getDemoMenu } from '@/lib/demo/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +14,11 @@ export default async function VendorMenuPage() {
   let dbError = false;
 
   try {
-    const session = await auth();
+    const session = await getSession();
     const ctx = session?.user?.email ? await getVendorContextByEmail(session.user.email) : null;
     if (ctx?.profile) {
       hasProfile = true;
-      const rows = await getMenuItems(ctx.profile.id);
+      const rows = isDemoMode() ? getDemoMenu() : await getMenuItems(ctx.profile.id);
       items = rows.map((r) => ({
         id: r.id,
         name: r.name,

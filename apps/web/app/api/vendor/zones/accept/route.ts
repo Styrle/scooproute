@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { acceptZoneForVendor } from '@scooproute/db';
 import { publish, channels } from '@scooproute/realtime';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { notifyUsers } from '@/lib/push/notify';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoZoneDetail } from '@/lib/demo/fixtures';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +20,7 @@ const AcceptSchema = z.object({
 
 /** t30 — vendor commits to a zone; its open requests get reserved to them. */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -47,6 +49,13 @@ export async function POST(req: Request) {
       { error: 'No vendor profile. Run `npm run db:seed` or create one first.' },
       { status: 404 },
     );
+  }
+
+  if (isDemoMode()) {
+    // No requests to reserve and nobody to notify — report the queue this zone
+    // is showing so the button lands on a truthful number.
+    const { waitingCount } = demoZoneDetail({ lng: parsed.data.lng, lat: parsed.data.lat });
+    return NextResponse.json({ reserved: waitingCount });
   }
 
   const { reserved, customerIds } = await acceptZoneForVendor({

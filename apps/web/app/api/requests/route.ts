@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { and, desc, eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, users, scoopRequests, asGeoJSON } from '@scooproute/db';
 import { createLogger } from '@scooproute/logger';
 import { CreateRequestSchema } from '@/lib/requests/schema';
+import { isDemoMode } from '@/lib/demo/mode';
+import { addDemoLiveRequest, getDemoLiveRequests } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
@@ -21,7 +23,7 @@ async function resolveDbUser(email: string) {
 
 /** t17 — write the request as a geo-point into PostGIS. */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -44,6 +46,18 @@ export async function POST(req: Request) {
     );
   }
 
+  const { location, quantity, flavours } = parsed.data;
+  const flavorNote = flavours && flavours.length > 0 ? flavours.join(', ') : null;
+
+  if (isDemoMode()) {
+    const created = addDemoLiveRequest({ location, quantity, flavorNote });
+    log.info('scoop request created (demo)', { requestId: created.id, quantity });
+    return NextResponse.json(
+      { request: { id: created.id, status: created.status, expiresAt: created.expiresAt } },
+      { status: 201 },
+    );
+  }
+
   const dbUser = await resolveDbUser(session.user.email);
   if (!dbUser) {
     return NextResponse.json(
@@ -51,9 +65,6 @@ export async function POST(req: Request) {
       { status: 404 },
     );
   }
-
-  const { location, quantity, flavours } = parsed.data;
-  const flavorNote = flavours && flavours.length > 0 ? flavours.join(', ') : null;
 
   const [created] = await db
     .insert(scoopRequests)
@@ -76,10 +87,12 @@ export async function POST(req: Request) {
 
 /** The caller's currently-live requests (used to restore pin state on load). */
 export async function GET() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  if (isDemoMode()) return NextResponse.json({ requests: getDemoLiveRequests() });
 
   const dbUser = await resolveDbUser(session.user.email);
   if (!dbUser) return NextResponse.json({ requests: [] });

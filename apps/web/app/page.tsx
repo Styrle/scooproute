@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { MarketingNav } from '@/components/marketing/MarketingNav';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
+import { DemoEntry } from '@/components/demo/DemoEntry';
 
 export const metadata = {
   title: 'ScoopRoute · On-demand ice cream, on your street',
@@ -54,6 +55,11 @@ export default function HomePage() {
               >
                 Start vending
               </Link>
+            </div>
+
+            {/* Demo deployments: skip the sign-in dance entirely. */}
+            <div className="mx-auto mt-8 max-w-md text-left">
+              <DemoEntry />
             </div>
           </div>
         </section>

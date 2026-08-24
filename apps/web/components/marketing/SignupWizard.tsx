@@ -93,14 +93,18 @@ const TruckIcon = (
  * d13 sign-up flow: pick a role, fill in details, land on a success step. The
  * details step is a front-end prototype (no credentials/registration backend yet
  * — that's a later task), so on the final step the real entry into the app uses
- * the existing sign-in: a dev-login form when `devEnabled`, otherwise /login.
+ * the existing sign-in: the demo entry point when `demo`, a dev-login form when
+ * `devEnabled`, otherwise /login.
  */
 export function SignupWizard({
   devEnabled,
   devContinue,
+  demo = false,
 }: {
   devEnabled: boolean;
   devContinue?: (formData: FormData) => Promise<void>;
+  /** Demo mode: finish the wizard straight into the chosen surface. */
+  demo?: boolean;
 }) {
   const [step, setStep] = useState<Step>('role');
   const [role, setRole] = useState<Role>('customer');
@@ -210,7 +214,16 @@ export function SignupWizard({
           </p>
 
           <div className="mt-7 flex flex-col gap-3">
-            {devEnabled && devContinue ? (
+            {demo ? (
+              <a
+                href={`/api/demo/enter?role=${role}&next=${
+                  role === 'vendor' ? '/vendor/dashboard' : '/map'
+                }`}
+                className="inline-flex h-14 w-full items-center justify-center rounded-full bg-primary px-8 font-heading text-body-lg font-semibold text-on-primary shadow-ambient transition-shadow hover:shadow-ambient-lg"
+              >
+                {role === 'vendor' ? 'Go to dashboard' : 'Explore map'}
+              </a>
+            ) : devEnabled && devContinue ? (
               <form action={devContinue}>
                 <input type="hidden" name="role" value={role} />
                 <Button type="submit" size="lg" fullWidth>
@@ -232,7 +245,14 @@ export function SignupWizard({
             </Link>
           </div>
 
-          {!devEnabled && (
+          {demo && (
+            <p className="mt-4 text-label-sm text-on-surface-variant">
+              This is a demo deployment — nothing was registered. The button opens the{' '}
+              {role === 'vendor' ? 'vendor' : 'customer'} surface with sample data.
+            </p>
+          )}
+
+          {!demo && !devEnabled && (
             <p className="mt-4 text-label-sm text-on-surface-variant">
               Email + password registration is coming soon — for now, sign in with the options on the
               login page.

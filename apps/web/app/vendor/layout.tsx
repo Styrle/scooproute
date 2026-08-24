@@ -1,7 +1,10 @@
+import { redirect } from 'next/navigation';
 import { signOut } from '@/auth';
 import { requireRole } from '@/lib/auth';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { VendorShell } from '@/components/vendor/VendorShell';
+import { DemoBanner } from '@/components/demo/DemoBanner';
+import { isDemoMode } from '@/lib/demo/mode';
 
 /**
  * Vendor surface shell (t23) — responsive desktop layout with a sidebar
@@ -34,6 +37,7 @@ export default async function VendorLayout({ children }: { children: React.React
 
   async function signOutAction() {
     'use server';
+    if (isDemoMode()) redirect('/api/demo/exit');
     await signOut({ redirectTo: '/' });
   }
 
@@ -45,6 +49,7 @@ export default async function VendorLayout({ children }: { children: React.React
       vendorId={vendorId}
       signOutAction={signOutAction}
     >
+      <DemoBanner />
       {children}
     </VendorShell>
   );

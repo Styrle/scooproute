@@ -1,8 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { requireRole } from '@/lib/auth';
+import { getUserIdByEmail } from '@/lib/users';
 import {
-  db,
-  users,
   getCustomerRequestHistory,
   getCustomerReceipts,
   type RequestHistoryItem,
@@ -12,6 +10,8 @@ import { SignOutButton } from '@/components/SignOutButton';
 import { EmptyState } from '@/components/EmptyState';
 import { ReceiptList } from '@/components/customer/ReceiptList';
 import { CancelRequest } from '@/components/customer/CancelRequest';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoReceipts, demoRequestHistory } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,13 +40,16 @@ export default async function HistoryPage() {
   let history: RequestHistoryItem[] = [];
   let receipts: Receipt[] = [];
   let dbError = false;
-  if (user.email) {
+  if (isDemoMode()) {
+    history = demoRequestHistory();
+    receipts = demoReceipts();
+  } else if (user.email) {
     try {
-      const dbUser = await db.query.users.findFirst({ where: eq(users.email, user.email) });
-      if (dbUser) {
+      const customerId = await getUserIdByEmail(user.email);
+      if (customerId) {
         [history, receipts] = await Promise.all([
-          getCustomerRequestHistory(dbUser.id),
-          getCustomerReceipts(dbUser.id),
+          getCustomerRequestHistory(customerId),
+          getCustomerReceipts(customerId),
         ]);
       }
     } catch {

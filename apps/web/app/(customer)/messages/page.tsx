@@ -1,8 +1,10 @@
-import { eq } from 'drizzle-orm';
 import { requireRole } from '@/lib/auth';
-import { db, users, listCustomerConversations, type Conversation } from '@scooproute/db';
+import { getUserIdByEmail } from '@/lib/users';
+import { listCustomerConversations, type Conversation } from '@scooproute/db';
 import { MessagesClient } from '@/components/MessagesClient';
 import { PushOptIn } from '@/components/PushOptIn';
+import { isDemoMode } from '@/lib/demo/mode';
+import { DEMO_CUSTOMER_ID, demoCustomerConversations } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,12 +14,15 @@ export default async function MessagesPage() {
 
   let selfId: string | null = null;
   let conversations: Conversation[] = [];
-  if (user.email) {
+  if (isDemoMode()) {
+    selfId = DEMO_CUSTOMER_ID;
+    conversations = demoCustomerConversations();
+  } else if (user.email) {
     try {
-      const dbUser = await db.query.users.findFirst({ where: eq(users.email, user.email) });
-      if (dbUser) {
-        selfId = dbUser.id;
-        conversations = await listCustomerConversations(dbUser.id);
+      const customerId = await getUserIdByEmail(user.email);
+      if (customerId) {
+        selfId = customerId;
+        conversations = await listCustomerConversations(customerId);
       }
     } catch {
       // DB unreachable in dev — render the shell with no conversations.

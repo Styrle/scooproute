@@ -5,12 +5,14 @@ import {
   getVendorAveragePriceCents,
   type ZoneDetail,
 } from '@scooproute/db';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { StatTile } from '@/components/vendor/StatTile';
 import { DemandTrendChart } from '@/components/vendor/DemandTrendChart';
 import { AcceptRouteButton } from '@/components/vendor/AcceptRouteButton';
 import { CompleteStopButton } from '@/components/vendor/CompleteStopButton';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoZoneDetail } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,9 +57,13 @@ export default async function ZoneDetailPage({
   let avgPriceCents: number | null = null;
   let dbError = false;
 
-  if (valid) {
+  if (isDemoMode() && valid) {
+    // Synthesised around whichever cell the vendor tapped, so every zone opens.
+    detail = demoZoneDetail({ lng, lat });
+    avgPriceCents = 300;
+  } else if (valid) {
     try {
-      const session = await auth();
+      const session = await getSession();
       const ctx = session?.user?.email ? await getVendorContextByEmail(session.user.email) : null;
       const vendorId = ctx?.profile?.id;
       [detail, avgPriceCents] = await Promise.all([

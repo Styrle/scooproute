@@ -1,9 +1,11 @@
 import { Card, CardTitle, CardDescription } from '@scooproute/ui';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { getVendorRatingSummary, type VendorRatingSummary } from '@scooproute/db';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { ProfileForm } from '@/components/vendor/ProfileForm';
 import { RatingStars } from '@/components/vendor/RatingStars';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoRatingSummary } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +16,7 @@ export default async function VendorProfilePage() {
   let rating: VendorRatingSummary | null = null;
 
   try {
-    const session = await auth();
+    const session = await getSession();
     const ctx = session?.user?.email ? await getVendorContextByEmail(session.user.email) : null;
     if (ctx?.profile) {
       hasProfile = true;
@@ -24,7 +26,7 @@ export default async function VendorProfilePage() {
         photoUrl: ctx.profile.photoUrl ?? '',
         contactPhone: ctx.profile.contactPhone ?? '',
       };
-      rating = await getVendorRatingSummary(ctx.profile.id);
+      rating = isDemoMode() ? demoRatingSummary() : await getVendorRatingSummary(ctx.profile.id);
     }
   } catch {
     dbError = true;

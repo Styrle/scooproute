@@ -1,18 +1,20 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, vendorProfiles } from '@scooproute/db';
 import { setVendorOnline } from '@scooproute/redis';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { PresenceSchema } from '@/lib/vendor/schema';
+import { isDemoMode } from '@/lib/demo/mode';
+import { setDemoPresence } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
 const log = createLogger('api/vendor/presence');
 
 async function requireVendor() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
@@ -73,6 +75,11 @@ export async function POST(req: Request) {
   const { online } = parsed.data;
   const now = new Date();
 
+  if (isDemoMode()) {
+    const profile = setDemoPresence(online);
+    return NextResponse.json({ online: profile.isOnline, lastSeenAt: profile.lastSeenAt });
+  }
+
   const [updated] = await db
     .update(vendorProfiles)
     .set({ isOnline: online, lastSeenAt: now, updatedAt: now })
@@ -88,5 +95,8 @@ export async function POST(req: Request) {
   }
 
   log.info('vendor presence updated', { vendorId: resolved.profile.id, online });
-  return NextResponse.json({ online: updated?.isOnline ?? online, lastSeenAt: updated?.lastSeenAt });
+  return NextResponse.json({
+    online: updated?.isOnline ?? online,
+    lastSeenAt: updated?.lastSeenAt,
+  });
 }

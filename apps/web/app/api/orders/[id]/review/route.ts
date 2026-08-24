@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, users, createReview } from '@scooproute/db';
 import { createLogger } from '@scooproute/logger';
+import { isDemoMode } from '@/lib/demo/mode';
 
 export const runtime = 'nodejs';
 
@@ -29,7 +30,7 @@ const ERROR_MESSAGE: Record<string, string> = {
 /** t49 — leave a star rating + optional note for a fulfilled order. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -40,6 +41,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = ReviewSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Pick a rating from 1 to 5 stars.' }, { status: 422 });
+  }
+
+  if (isDemoMode()) {
+    log.info('review left (demo)', { orderId: id, rating: parsed.data.rating });
+    return NextResponse.json({ ok: true, rating: parsed.data.rating });
   }
 
   const dbUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) });

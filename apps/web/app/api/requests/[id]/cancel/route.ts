@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, users, cancelRequestForCustomer } from '@scooproute/db';
 import { createLogger } from '@scooproute/logger';
+import { isDemoMode } from '@/lib/demo/mode';
+import { cancelDemoLiveRequest } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
@@ -15,12 +17,19 @@ const log = createLogger('api/requests/cancel');
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   if (session.user.role !== 'customer') {
     return NextResponse.json({ error: 'Customers only' }, { status: 403 });
+  }
+
+  if (isDemoMode()) {
+    // History rows aren't in the live-pin store, so drop whichever matches and
+    // report success either way — the click has to read as done.
+    cancelDemoLiveRequest(id);
+    return NextResponse.json({ ok: true, cancelledOrder: false });
   }
 
   const dbUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) });

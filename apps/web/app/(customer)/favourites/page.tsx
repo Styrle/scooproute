@@ -1,8 +1,10 @@
-import { eq } from 'drizzle-orm';
 import { requireRole } from '@/lib/auth';
-import { db, users, listFavourites, type Favourites } from '@scooproute/db';
+import { getUserIdByEmail } from '@/lib/users';
+import { listFavourites, type Favourites } from '@scooproute/db';
 import { FavouritesManager } from '@/components/customer/FavouritesManager';
 import { EmptyState } from '@/components/EmptyState';
+import { isDemoMode } from '@/lib/demo/mode';
+import { getDemoFavourites } from '@/lib/demo/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +13,12 @@ export default async function FavouritesPage() {
 
   let favourites: Favourites = { flavours: [], vendors: [] };
   let dbError = false;
-  if (user.email) {
+  if (isDemoMode()) {
+    favourites = getDemoFavourites();
+  } else if (user.email) {
     try {
-      const dbUser = await db.query.users.findFirst({ where: eq(users.email, user.email) });
-      if (dbUser) favourites = await listFavourites(dbUser.id);
+      const customerId = await getUserIdByEmail(user.email);
+      if (customerId) favourites = await listFavourites(customerId);
     } catch {
       dbError = true;
     }

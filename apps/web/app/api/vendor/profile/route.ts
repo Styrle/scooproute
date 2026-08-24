@@ -1,17 +1,19 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, vendorProfiles } from '@scooproute/db';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { ProfileSchema } from '@/lib/vendor/schema';
+import { isDemoMode } from '@/lib/demo/mode';
+import { updateDemoProfile } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
 const log = createLogger('api/vendor/profile');
 
 async function requireVendorEmail() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
@@ -57,6 +59,17 @@ export async function PUT(req: Request) {
   }
 
   const { truckName, businessId, photoUrl, contactPhone } = parsed.data;
+
+  if (isDemoMode()) {
+    const profile = updateDemoProfile({
+      truckName,
+      businessId: businessId ?? null,
+      photoUrl: photoUrl ?? null,
+      contactPhone: contactPhone ?? null,
+    });
+    return NextResponse.json({ profile });
+  }
+
   const [updated] = await db
     .update(vendorProfiles)
     .set({

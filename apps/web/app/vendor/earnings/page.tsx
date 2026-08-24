@@ -3,6 +3,8 @@ import { getVendorEarnings, type VendorEarnings } from '@scooproute/db';
 import { requireRole } from '@/lib/auth';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { StatTile } from '@/components/vendor/StatTile';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoEarnings } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +24,9 @@ export default async function VendorEarningsPage() {
   let earnings = ZERO;
   let dbError = false;
   let noProfile = false;
-  if (user.email) {
+  if (isDemoMode()) {
+    earnings = demoEarnings();
+  } else if (user.email) {
     try {
       const ctx = await getVendorContextByEmail(user.email);
       if (ctx?.profile) earnings = await getVendorEarnings(ctx.profile.id);

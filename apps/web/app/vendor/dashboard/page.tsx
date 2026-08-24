@@ -2,6 +2,8 @@ import { Card, CardTitle, CardDescription, MeltingScoopBar } from '@scooproute/u
 import { getDemandSummary, getDemandClusters, type DemandCluster, type DemandSummary } from '@scooproute/db';
 import { StatTile } from '@/components/vendor/StatTile';
 import { ZonesByVolume } from '@/components/vendor/ZonesByVolume';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoDemandClusters, demoDemandSummary } from '@/lib/demo/fixtures';
 
 // Live snapshot — re-queried each load. The Phase 3 realtime feed (t33–t37)
 // will push the same shapes without changing this page.
@@ -19,6 +21,9 @@ async function loadDashboard(): Promise<{
   zones: DemandCluster[];
   dbError: boolean;
 }> {
+  if (isDemoMode()) {
+    return { summary: demoDemandSummary(), zones: demoDemandClusters(), dbError: false };
+  }
   try {
     const [summary, zones] = await Promise.all([
       getDemandSummary(),

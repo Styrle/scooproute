@@ -4,6 +4,8 @@ import { requireRole } from '@/lib/auth';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { StatTile } from '@/components/vendor/StatTile';
 import { RefundOrder } from '@/components/vendor/RefundOrder';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoSalesReport } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +38,9 @@ export default async function VendorSalesPage() {
   let report = EMPTY;
   let dbError = false;
   let noProfile = false;
-  if (user.email) {
+  if (isDemoMode()) {
+    report = demoSalesReport();
+  } else if (user.email) {
     try {
       const ctx = await getVendorContextByEmail(user.email);
       if (ctx?.profile) report = await getVendorSalesReport(ctx.profile.id);

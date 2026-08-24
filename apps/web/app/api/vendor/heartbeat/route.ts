@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { db, vendorProfiles } from '@scooproute/db';
 import { setVendorOnline } from '@scooproute/redis';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
+import { isDemoMode } from '@/lib/demo/mode';
+import { setDemoPresence } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +21,7 @@ const log = createLogger('api/vendor/heartbeat');
  * in case a prior sweep evicted them.
  */
 export async function POST() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -39,6 +41,12 @@ export async function POST() {
   }
 
   const now = new Date();
+
+  if (isDemoMode()) {
+    const profile = setDemoPresence(true);
+    return NextResponse.json({ online: true, lastSeenAt: profile.lastSeenAt?.toISOString() });
+  }
+
   await db
     .update(vendorProfiles)
     .set({ lastSeenAt: now })

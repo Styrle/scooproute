@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { auth, signIn } from '@/auth';
+import { signIn } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { homeForRole } from '@/lib/roles';
+import { isDemoMode } from '@/lib/demo/mode';
+import { DemoEntry } from '@/components/demo/DemoEntry';
 import { Button, Input } from '@scooproute/ui';
 
 export const metadata = { title: 'Login · ScoopRoute' };
@@ -11,14 +14,18 @@ export const metadata = { title: 'Login · ScoopRoute' };
  * Back" form), wired to the project's real Auth.js providers: Google OAuth, a
  * passwordless email magic link, and dev-login. There's no password provider
  * yet, so the form is passwordless rather than shipping a dead password field.
+ *
+ * In demo mode the real providers are hidden entirely — none of them can work
+ * without a secret and a database — and the page becomes the demo's front door.
  */
 export default async function LoginPage() {
-  const session = await auth();
+  const session = await getSession();
   if (session?.user) redirect(homeForRole(session.user.role));
 
-  const googleEnabled = !!process.env.AUTH_GOOGLE_ID && !!process.env.AUTH_GOOGLE_SECRET;
-  const emailEnabled = !!process.env.AUTH_RESEND_KEY && !!process.env.EMAIL_FROM;
-  const devEnabled = process.env.NODE_ENV !== 'production';
+  const demo = isDemoMode();
+  const googleEnabled = !demo && !!process.env.AUTH_GOOGLE_ID && !!process.env.AUTH_GOOGLE_SECRET;
+  const emailEnabled = !demo && !!process.env.AUTH_RESEND_KEY && !!process.env.EMAIL_FROM;
+  const devEnabled = !demo && process.env.NODE_ENV !== 'production';
 
   return (
     <main className="min-h-dvh bg-surface-container-low p-3 md:p-6">
@@ -81,7 +88,9 @@ export default async function LoginPage() {
             </form>
           )}
 
-          {(googleEnabled || !emailEnabled) && (
+          <DemoEntry />
+
+          {!demo && (googleEnabled || !emailEnabled) && (
             <>
               {emailEnabled && (
                 <div className="flex items-center gap-3 text-label-sm uppercase tracking-wide text-on-surface-variant">

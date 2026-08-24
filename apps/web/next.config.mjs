@@ -1,5 +1,21 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import nextEnv from '@next/env';
 import { withSentryConfig } from '@sentry/nextjs';
 import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
+
+// Next only reads .env files sitting next to the app, but this repo documents a
+// single root .env (see .env.example) that the db scripts already use. Point the
+// loader at the root so `next dev` and those scripts share one file. The reload
+// flag is required because Next has already loaded (and cached) the app dir by
+// the time this config is evaluated; real environment variables still win, so a
+// shell var or a Worker var overrides the file either way.
+nextEnv.loadEnvConfig(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../..'),
+  process.env.NODE_ENV !== 'production',
+  console,
+  true,
+);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

@@ -82,7 +82,42 @@ Sign-in uses Auth.js with the Drizzle adapter and a **JWT session strategy**, so
 - **Email magic links (Resend)** — set `AUTH_RESEND_KEY` / `EMAIL_FROM`.
 - **Dev login** — auto-enabled when `NODE_ENV !== 'production'`. Lets you sign in as a customer or vendor with one click (no provider or DB needed) so you can exercise role-guarding immediately. Never active in production.
 
-`AUTH_SECRET` is always required (`npx auth secret`). Customer routes (`/map`, …) require role `customer`; everything under `/vendor` requires role `vendor`. Guarding is enforced in `middleware.ts` (edge) and again server-side via `requireRole()` in each surface's layout.
+`AUTH_SECRET` is always required (`npx auth secret`) — except in demo mode, which never calls Auth.js at all (see [Demo mode](#demo-mode-app_modedemo)). Customer routes (`/map`, …) require role `customer`; everything under `/vendor` requires role `vendor`. Guarding is enforced in `middleware.ts` (edge) and again server-side via `requireRole()` in each surface's layout.
+
+## Demo mode (`APP_MODE=demo`)
+
+Set `APP_MODE=demo` and the app runs as a clickable prototype — **including from a
+production deployment**. Route guards accept a role cookie instead of a session and
+every read is served from fixtures, so a developer or stakeholder can open either
+surface with no account, no auth provider and no database.
+
+- The home page, `/login` and `/signup` gain a **Vendor dashboard** / **Customer app**
+  button that drops you straight into that surface. The real providers are hidden —
+  none of them can work without a secret and a database.
+- A banner across the top of both surfaces says the data is sample data, and offers
+  "View as vendor/customer" and "Exit demo".
+- Edits stick while the server is up (menu items, prices, favourites, pins, messages,
+  presence, truck details) but are held in memory only — a restart, a redeploy or
+  "Exit demo" resets everything to the shipped fixtures. Demo mode shows the product;
+  it never stores anyone's data.
+- `/api/demo/enter` and `/api/demo/exit` return **404** in any other mode, and a
+  leftover demo cookie is ignored — flipping back to `live` restores normal auth
+  with no other change.
+
+Where to set it:
+
+| Where             | How                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Local dev         | `APP_MODE=demo` in the root `.env` (loaded by `apps/web/next.config.mjs`)                           |
+| Cloudflare deploy | the same root `.env` **and** `vars.APP_MODE` in `apps/web/wrangler.jsonc`, then `npm run cf:deploy` |
+
+Both are needed for a deploy: the marketing page is prerendered, so its demo button is
+decided at build time (root `.env`), while every guarded page and route reads the
+Worker var at request time. Everything else follows from the Worker var alone.
+
+The fixtures, the demo session and the in-memory store all live in
+[`apps/web/lib/demo/`](apps/web/lib/demo); every branch that reads them is behind an
+`isDemoMode()` check, so the live code path is untouched.
 
 ## Data layer (Postgres + PostGIS)
 
@@ -110,13 +145,13 @@ npm run dev          # http://localhost:3000  (try /styleguide to see the UI kit
 
 ## Scripts (run from the repo root)
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the web app in dev mode |
-| `npm run build` | Production build (all workspaces) |
-| `npm run lint` | ESLint (Next) + type-based checks |
-| `npm run typecheck` | `tsc --noEmit` across workspaces |
-| `npm run format` | Prettier write |
+| Command             | What it does                      |
+| ------------------- | --------------------------------- |
+| `npm run dev`       | Start the web app in dev mode     |
+| `npm run build`     | Production build (all workspaces) |
+| `npm run lint`      | ESLint (Next) + type-based checks |
+| `npm run typecheck` | `tsc --noEmit` across workspaces  |
+| `npm run format`    | Prettier write                    |
 
 ## Design system
 
@@ -161,7 +196,7 @@ With these, **Phase 3 (the real-time loop, t33–t41) is complete** — gateway,
 
 ## Payment model (t42 — decided)
 
-**The MVP takes payment in-app via Stripe** (not pay-on-arrival). A request stays a demand *signal*; once a van is matched, the order is paid in the app. This is the gating Phase 4 decision and drives the order flow — t43 (Stripe integration), t44 (order lifecycle), t47 (receipts) come next.
+**The MVP takes payment in-app via Stripe** (not pay-on-arrival). A request stays a demand _signal_; once a van is matched, the order is paid in the app. This is the gating Phase 4 decision and drives the order flow — t43 (Stripe integration), t44 (order lifecycle), t47 (receipts) come next.
 
 ## Payments & order lifecycle (t43 / t44)
 
@@ -193,7 +228,7 @@ Phase 5 is post-MVP hardening. First two tasks:
 
 - **t55 — PWA + install.** A web manifest (`app/manifest.ts` → `/manifest.webmanifest`, standalone display, `start_url: /map`, Sundae-Modernism theme colours) and brand icon set (192/512 + maskable + apple-touch + favicon, generated on-palette). The existing **single** service worker (`public/sw.js`) — previously push-only — now also runs the **offline shell**: precaches an `/offline` fallback page and core assets, serves navigations network-first with a cached/offline fallback, cache-first for hashed `/_next/static`, and stale-while-revalidate for other same-origin GETs, while never touching cross-origin (map tiles, Ably) or `/api/*`. The SW is registered on app load (`components/pwa/ServiceWorkerRegister.tsx`, production-only) so offline + install work without push opt-in; `PushOptIn` reuses the same registration. An `InstallPrompt` captures `beforeinstallprompt` for an unobtrusive “Add to home screen” banner. Both are mounted app-wide in `providers.tsx`.
 
-- **t56 — performance + load testing.** A **standalone** [k6](https://k6.io) suite in a top-level `load/` directory that sits **outside the npm workspaces**, so it never enters the app's `typecheck`/`lint`/`build` and never deploys. It’s the first of the project’s separated test harnesses — things meant to run *later* in the pipeline live here, not in the app. Scenarios: `smoke` (public reachability), `demand-pins` (the customer write path — `POST /api/requests` → `GET /api/vans` under concurrency), `vendor-demand` (the SSR demand-read/clustering path), and `realtime-token` (the Ably token connection-storm hotspot). All config is env-driven (`TARGET_URL`, `CUSTOMER_COOKIE`/`VENDOR_COOKIE`, ramp + VU overrides); thresholds make k6 exit non-zero on breach for CI gating. A separate `.github/workflows/load-test.yml` (manual `workflow_dispatch` + nightly schedule, never blocking PRs) installs k6 and runs against a deployed target. See `load/README.md`.
+- **t56 — performance + load testing.** A **standalone** [k6](https://k6.io) suite in a top-level `load/` directory that sits **outside the npm workspaces**, so it never enters the app's `typecheck`/`lint`/`build` and never deploys. It’s the first of the project’s separated test harnesses — things meant to run _later_ in the pipeline live here, not in the app. Scenarios: `smoke` (public reachability), `demand-pins` (the customer write path — `POST /api/requests` → `GET /api/vans` under concurrency), `vendor-demand` (the SSR demand-read/clustering path), and `realtime-token` (the Ably token connection-storm hotspot). All config is env-driven (`TARGET_URL`, `CUSTOMER_COOKIE`/`VENDOR_COOKIE`, ramp + VU overrides); thresholds make k6 exit non-zero on breach for CI gating. A separate `.github/workflows/load-test.yml` (manual `workflow_dispatch` + nightly schedule, never blocking PRs) installs k6 and runs against a deployed target. See `load/README.md`.
 
 Remaining Phase 5: t50 (smart-route optimiser), t51 (predictive demand), t52 (shift planning), t53 (vendor analytics), t54 (gamified shift goals), t57 (observability + alerts), t58 (beta → GA launch).
 

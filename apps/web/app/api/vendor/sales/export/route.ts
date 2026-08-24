@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getVendorSalesReport } from '@scooproute/db';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { csvCell } from '@/lib/csv';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoSalesReport } from '@/lib/demo/fixtures';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +20,7 @@ function parseDate(v: string | null): Date | undefined {
  * (ISO dates) bound the export. Vendor-scoped via the session.
  */
 export async function GET(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -30,10 +32,12 @@ export async function GET(req: Request) {
   if (!ctx?.profile) return NextResponse.json({ error: 'No vendor profile.' }, { status: 404 });
 
   const url = new URL(req.url);
-  const report = await getVendorSalesReport(ctx.profile.id, {
-    from: parseDate(url.searchParams.get('from')),
-    to: parseDate(url.searchParams.get('to')),
-  });
+  const report = isDemoMode()
+    ? demoSalesReport()
+    : await getVendorSalesReport(ctx.profile.id, {
+        from: parseDate(url.searchParams.get('from')),
+        to: parseDate(url.searchParams.get('to')),
+      });
 
   const header = ['order_id', 'created_at', 'flavour', 'quantity', 'amount', 'currency', 'status'];
   const lines = [header.join(',')];

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import {
   db,
   users,
@@ -11,6 +11,8 @@ import {
 } from '@scooproute/db';
 import { isPaymentsConfigured, createCheckoutSession } from '@scooproute/payments';
 import { createLogger } from '@scooproute/logger';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoPayable } from '@/lib/demo/fixtures';
 
 export const runtime = 'nodejs';
 
@@ -25,7 +27,7 @@ const CreateSchema = z.object({ requestId: z.string().uuid() });
  * order id so a dev confirm can simulate payment.
  */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -36,6 +38,19 @@ export async function POST(req: Request) {
   const parsed = CreateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 422 });
+  }
+
+  if (isDemoMode()) {
+    // No Stripe and no order table in the demo: hand back an id the client can
+    // "confirm" so the pay-then-receipt flow is still walkable.
+    const quote = demoPayable().find((p) => p.requestId === parsed.data.requestId);
+    if (!quote) {
+      return NextResponse.json(
+        { error: 'That request isn’t matched to a van yet.' },
+        { status: 409 },
+      );
+    }
+    return NextResponse.json({ orderId: crypto.randomUUID(), url: null, configured: false });
   }
 
   const dbUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) });

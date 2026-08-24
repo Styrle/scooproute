@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { getDemandClusters } from '@scooproute/db';
 import { createLogger } from '@scooproute/logger';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoDemandClusters } from '@/lib/demo/fixtures';
 
 export const runtime = 'nodejs';
 
@@ -21,7 +23,10 @@ function parseBbox(raw: string | null): [number, number, number, number] | undef
  * only — never individual customers or pins.
  */
 export async function GET(req: Request) {
-  const session = await auth();
+  // Demo zones ignore the viewport filter so they are always on screen.
+  if (isDemoMode()) return NextResponse.json({ zones: demoDemandClusters() });
+
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

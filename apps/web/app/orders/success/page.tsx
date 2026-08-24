@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import { eq } from 'drizzle-orm';
 import { Button, Card, CardTitle, CardDescription } from '@scooproute/ui';
-import { auth } from '@/auth';
-import { db, users, getReceiptBySessionForCustomer, type Receipt } from '@scooproute/db';
+import { getSession } from '@/lib/auth';
+import { getUserIdByEmail } from '@/lib/users';
+import { getReceiptBySessionForCustomer, type Receipt } from '@scooproute/db';
 import { EmptyState } from '@/components/EmptyState';
 import { ReceiptList } from '@/components/customer/ReceiptList';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoReceipts } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,14 +24,14 @@ export default async function OrderSuccessPage({
   const { session_id: sessionId } = await searchParams;
   let receipt: Receipt | null = null;
 
-  if (sessionId) {
-    const session = await auth();
+  if (isDemoMode()) {
+    receipt = demoReceipts()[0] ?? null;
+  } else if (sessionId) {
+    const session = await getSession();
     if (session?.user?.email) {
       try {
-        const dbUser = await db.query.users.findFirst({
-          where: eq(users.email, session.user.email),
-        });
-        if (dbUser) receipt = await getReceiptBySessionForCustomer(sessionId, dbUser.id);
+        const customerId = await getUserIdByEmail(session.user.email);
+        if (customerId) receipt = await getReceiptBySessionForCustomer(sessionId, customerId);
       } catch {
         /* fall through to generic confirmation */
       }

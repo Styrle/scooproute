@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { getVendorOrder, markOrderRefunded } from '@scooproute/db';
 import { isPaymentsConfigured, createRefund } from '@scooproute/payments';
 import { publish, channels } from '@scooproute/realtime';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { notifyUsers } from '@/lib/push/notify';
 import { createLogger } from '@scooproute/logger';
+import { isDemoMode } from '@/lib/demo/mode';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,7 @@ const log = createLogger('api/vendor/orders/refund');
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -30,22 +31,21 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const ctx = await getVendorContextByEmail(session.user.email);
   if (!ctx?.profile) return NextResponse.json({ error: 'No vendor profile.' }, { status: 404 });
 
+  if (isDemoMode()) {
+    log.info('order refunded (demo)', { orderId: id });
+    return NextResponse.json({ ok: true, status: 'refunded' });
+  }
+
   const order = await getVendorOrder(id, ctx.profile.id);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   if (order.status !== 'paid') {
-    return NextResponse.json(
-      { error: 'Only a paid order can be refunded.' },
-      { status: 409 },
-    );
+    return NextResponse.json({ error: 'Only a paid order can be refunded.' }, { status: 409 });
   }
 
   // Reverse the money first (when Stripe is live); only record the refund if it succeeds.
   if (isPaymentsConfigured()) {
     if (!order.stripePaymentIntentId) {
-      return NextResponse.json(
-        { error: 'No payment reference on this order.' },
-        { status: 409 },
-      );
+      return NextResponse.json({ error: 'No payment reference on this order.' }, { status: 409 });
     }
     try {
       await createRefund(order.stripePaymentIntentId);

@@ -2,6 +2,8 @@ import { requireRole } from '@/lib/auth';
 import { listVendorConversations, type Conversation } from '@scooproute/db';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { MessagesClient } from '@/components/MessagesClient';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoVendorConversations } from '@/lib/demo/fixtures';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +18,9 @@ export default async function VendorMessagesPage() {
       const ctx = await getVendorContextByEmail(user.email);
       if (ctx?.profile) {
         selfId = ctx.profile.id;
-        conversations = await listVendorConversations(ctx.profile.id);
+        conversations = isDemoMode()
+          ? demoVendorConversations()
+          : await listVendorConversations(ctx.profile.id);
       }
     } catch {
       // DB unreachable in dev.

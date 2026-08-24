@@ -38,7 +38,11 @@
   "vars": {
     // Absolute origin the cron handler builds its synthetic requests against.
     // Set this to your production URL.
-    "CRON_ORIGIN": "https://scooproute.example.com"
+    "CRON_ORIGIN": "https://scooproute.example.com",
+    // "demo" runs this deployment as a clickable prototype with sample data and
+    // no sign-in (see apps/web/lib/demo/mode.ts); "live" is the real product.
+    // Read here by both `next dev` and the deployed Worker.
+    "APP_MODE": "demo"
   },
   "observability": {
     "enabled": true

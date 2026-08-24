@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import {
   db,
   users,
@@ -18,6 +18,9 @@ import { publish, channels } from '@scooproute/realtime';
 import { createLogger } from '@scooproute/logger';
 import { getVendorContextByEmail } from '@/lib/vendor/profile';
 import { notifyUsers } from '@/lib/push/notify';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoCustomerConversations, demoVendorConversations } from '@/lib/demo/fixtures';
+import { addDemoMessage, getDemoThread } from '@/lib/demo/store';
 
 export const runtime = 'nodejs';
 
@@ -52,12 +55,21 @@ async function resolveParties(
  * incoming side read); without it returns the caller's conversation list.
  */
 export async function GET(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const role = session.user.role;
   const withId = new URL(req.url).searchParams.get('with');
+
+  if (isDemoMode()) {
+    if (!withId) {
+      return NextResponse.json({
+        conversations: role === 'vendor' ? demoVendorConversations() : demoCustomerConversations(),
+      });
+    }
+    return NextResponse.json({ messages: getDemoThread() });
+  }
 
   // Conversation list.
   if (!withId) {
@@ -96,7 +108,7 @@ const SendSchema = z.object({
 
 /** t39 — send a message: persist, broadcast live, and notify the counterparty. */
 export async function POST(req: Request) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -113,6 +125,14 @@ export async function POST(req: Request) {
       { error: 'Invalid message', issues: parsed.error.flatten() },
       { status: 422 },
     );
+  }
+
+  if (isDemoMode()) {
+    const message = addDemoMessage(
+      session.user.role === 'vendor' ? 'vendor' : 'customer',
+      parsed.data.body,
+    );
+    return NextResponse.json({ message }, { status: 201 });
   }
 
   const parties = await resolveParties(session.user.email, session.user.role, parsed.data.to);

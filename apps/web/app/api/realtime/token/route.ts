@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { getSession } from '@/lib/auth';
 import { isRealtimeConfigured, createTokenRequest } from '@scooproute/realtime';
+import { isDemoMode } from '@/lib/demo/mode';
 
 export const runtime = 'nodejs';
 
@@ -10,11 +11,12 @@ export const runtime = 'nodejs';
  * server. 503 when realtime isn't configured lets the client stay disabled.
  */
 export async function GET() {
-  if (!isRealtimeConfigured()) {
+  // Demo mode has no live feed to join — the client degrades to polling.
+  if (isDemoMode() || !isRealtimeConfigured()) {
     return NextResponse.json({ error: 'Realtime not configured' }, { status: 503 });
   }
 
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
